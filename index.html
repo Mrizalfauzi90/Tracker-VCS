@@ -2256,7 +2256,7 @@ function MainApp({onDisconnect, binId}){
   const [incSettings,setIncSettings] = useState({rate:0.7}); // rate dalam persen, tersimpan di key "incentive_settings"
   const [incUnlocked,setIncUnlocked] = useState(false);
   const [incPw,setIncPw] = useState(""); const [incPwErr,setIncPwErr] = useState(""); const [incFails,setIncFails] = useState(0);
-  const [incFilter,setIncFilter] = useState("tunggu"); // tunggu | cocok | tidak
+  const [incFilter,setIncFilter] = useState("tunggu"); // tunggu | cocok | tidak | batal
   useEffect(()=>{ if(mainView!=="insentif") setIncUnlocked(false); },[mainView]); // otomatis terkunci lagi kalau pindah tab
   const [quoDetailId,setQuoDetailId] = useState(null); // id penawaran yang detailnya dibuka di kotak Follow Up
   const [quoSearch,setQuoSearch] = useState("");
@@ -3875,7 +3875,7 @@ function MainApp({onDisconnect, binId}){
   // Tiap part punya: tgl diterima customer (bisa diubah), status konfirmasi (tunggu / cocok / tidak), catatan, dan nilai manual (opsional).
   // Yang dihitung insentifnya hanya status "cocok", di kuartal sesuai tgl diterima customer.
   const INC_HASH = "69ae94a8d9500f289c1fd2dc15e6a39c76721d41671c8e2e7d6e2be4b4ac91e0";
-  const INC_STATUS = {tunggu:"Menunggu konfirmasi", cocok:"Cocok (dihitung)", tidak:"Tidak cocok"};
+  const INC_STATUS = {tunggu:"Menunggu konfirmasi", cocok:"Cocok (dihitung)", tidak:"Tidak cocok", batal:"Batal / tidak jadi"};
   const incTryUnlock = async()=>{
     setIncPwErr("");
     try{
@@ -3898,7 +3898,7 @@ function MainApp({onDisconnect, binId}){
     const h = (it.history||[]).filter(x=>x.stage===ptLastStage(it)).slice(-1)[0];
     return (h && h.date) ? h.date : todayStr();
   };
-  const incStatusOf = (it)=> it.incStatus==="cocok" || it.incStatus==="tidak" ? it.incStatus : "tunggu";
+  const incStatusOf = (it)=> it.incStatus==="cocok" || it.incStatus==="tidak" || it.incStatus==="batal" ? it.incStatus : "tunggu";
   // harga satuan (sebelum PPN, setelah diskon) dari penawaran yang sama; null kalau tidak ketemu
   const incPriceOf = (it)=>{
     try{
@@ -6611,7 +6611,7 @@ function MainApp({onDisconnect, binId}){
             </div>
           ) : (() => {
             const all = incDelivered();
-            const cnt = {tunggu:0, cocok:0, tidak:0}; all.forEach(it=>{ cnt[incStatusOf(it)]++; });
+            const cnt = {tunggu:0, cocok:0, tidak:0, batal:0}; all.forEach(it=>{ cnt[incStatusOf(it)]++; });
             const shown = all.filter(it=>incStatusOf(it)===incFilter).sort((a,b)=>incDateOf(b).localeCompare(incDateOf(a)));
             // kelompokkan per customer + penawaran supaya mudah ditandai sekaligus
             const groups = {}; shown.forEach(it=>{ const k=(it.customer||"-")+"|"+(it.quoNo||"-"); (groups[k]=groups[k]||[]).push(it); });
@@ -6669,11 +6669,11 @@ function MainApp({onDisconnect, binId}){
               <div className="no-print" style={{fontFamily:"var(--sans)"}}>
                 <div style={{fontWeight:800,fontSize:13,marginBottom:6}}>Part yang sudah ke customer (dari Tracking Part)</div>
                 <div className="tabs" style={{flexWrap:"wrap",width:"auto"}}>
-                  {[["tunggu","Menunggu konfirmasi"],["cocok","Cocok"],["tidak","Tidak cocok"]].map(([k,l])=>(
+                  {[["tunggu","Menunggu konfirmasi"],["cocok","Cocok"],["tidak","Tidak cocok"],["batal","Batal"]].map(([k,l])=>(
                     <div key={k} className={"tab-btn"+(incFilter===k?" on":"")} onClick={()=>setIncFilter(k)}>{l} ({cnt[k]})</div>
                   ))}
                 </div>
-                <div className="extract-note" style={{fontStyle:"normal"}}>Part masuk ke sini otomatis begitu di Tracking Part sudah ditandai "Sudah ke customer". Awalnya semua berstatus Menunggu konfirmasi (mis. PSO belum ditandatangani user / belum bisa diserahkan ke finance). Ubah ke Cocok kalau sudah beres, atau Tidak cocok kalau part ditolak. Tanggal terima bisa diubah per part atau sekaligus per kelompok.</div>
+                <div className="extract-note" style={{fontStyle:"normal"}}>Part masuk ke sini otomatis begitu di Tracking Part sudah ditandai "Sudah ke customer". Awalnya semua berstatus Menunggu konfirmasi (mis. PSO belum ditandatangani user / belum bisa diserahkan ke finance). Ubah ke Cocok kalau sudah beres, atau Tidak cocok kalau part ditolak, atau Batal kalau part tidak jadi dipakai / dibatalkan (tidak dihitung). Tanggal terima bisa diubah per part atau sekaligus per kelompok.</div>
                 {shown.length===0 && <div className="empty">Tidak ada part di kategori ini.</div>}
                 {Object.keys(groups).map(k=>{
                   const g = groups[k]; const ids = g.map(x=>x.id);
@@ -6687,6 +6687,7 @@ function MainApp({onDisconnect, binId}){
                           {incFilter!=="cocok" && <span className="icon-btn" style={{fontSize:11,padding:"3px 8px",background:"var(--green)",color:"#fff",borderColor:"var(--green)"}} onClick={()=>incPatch(ids,{incStatus:"cocok"})}>Cocok semua</span>}
                           {incFilter!=="tunggu" && <span className="icon-btn" style={{fontSize:11,padding:"3px 8px"}} onClick={()=>incPatch(ids,{incStatus:"tunggu"})}>Menunggu</span>}
                           {incFilter!=="tidak" && <span className="icon-btn" style={{fontSize:11,padding:"3px 8px",background:"var(--red)",color:"#fff",borderColor:"var(--red)"}} onClick={()=>incPatch(ids,{incStatus:"tidak"})}>Tidak cocok semua</span>}
+                          {incFilter!=="batal" && <span className="icon-btn" style={{fontSize:11,padding:"3px 8px",background:"var(--ink)",color:"#fff",borderColor:"var(--ink)"}} onClick={()=>incPatch(ids,{incStatus:"batal"})}>Batal semua</span>}
                         </span>
                       </div>
                       <div style={{overflowX:"auto"}}>
