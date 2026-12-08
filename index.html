@@ -542,6 +542,9 @@ const J = (arr)=> arr.join("\n");
 const DEFAULT_TEMPLATES = {
   waQuo: J(["Selamat {{SAPA}},","{{PIC}}","{{CUSTOMER}}","","Berikut kami sampaikan Penawaran Harga {{UNIT_WA}} dengan nomor dokumen {{DOCNO}}.","","{{RINGKASAN}}","","Grand Total: {{GRAND_TOTAL}}","","{{CATATAN_SUPERSEDE}}","","{{INFO_STOK}}","","Dokumen penawaran resmi terlampir. Mohon infonya kalau ada yang ingin disesuaikan.","","Salam,","{{PENANDATANGAN}} - PT. Berca Mandiri Perkasa"]),
   emailQuoSubject: "Penawaran Harga {{DOCNO}} - {{UNIT_LABEL}} - {{CUSTOMER}}",
+  waQuoEn: J(["Good {{SAPA}},","{{PIC}}","{{CUSTOMER}}","","Please find our price quotation {{UNIT_WA}} with document number {{DOCNO}}.","","{{RINGKASAN}}","","Grand Total: {{GRAND_TOTAL}}","","{{CATATAN_SUPERSEDE}}","","{{INFO_STOK}}","","The official quotation document is attached. Please let us know if anything needs to be adjusted.","","Best regards,","{{PENANDATANGAN}} - PT. Berca Mandiri Perkasa"]),
+  emailQuoSubjectEn: "Price Quotation {{DOCNO}} - {{UNIT_LABEL}} - {{CUSTOMER}}",
+  emailQuoEn: J(["Dear {{PIC_FORMAL}},","","Further to your requirements, PT. Berca Mandiri Perkasa is pleased to submit our official price quotation {{UNIT_EMAIL}}.","","(Please refer to the attached document for the detailed items and prices)","","Document No.: {{DOCNO}}","Date: {{TANGGAL}}","Total Quotation: {{TOTAL}}","","{{CATATAN_SUPERSEDE}}","","{{INFO_STOK}}","","This quotation is valid for 2 (two) weeks from the date of issue. Should you have any questions, please do not hesitate to contact us.","","Best regards,","{{PENANDATANGAN}}","PT. Berca Mandiri Perkasa - Cilegon Branch"]),
   emailQuo: J(["Dear {{PIC_FORMAL}},","","Sehubungan dengan kebutuhan Bapak/Ibu, bersama email ini kami dari PT. Berca Mandiri Perkasa menyampaikan penawaran harga resmi {{UNIT_EMAIL}}.","","(Rincian detail barang dan biaya dapat dilihat pada dokumen terlampir)","","No. Dokumen: {{DOCNO}}","Tanggal: {{TANGGAL}}","Total Penawaran: {{TOTAL}}","","{{CATATAN_SUPERSEDE}}","","{{INFO_STOK}}","","Penawaran ini berlaku selama 2 (dua) minggu sejak tanggal diterbitkan. Apabila ada pertanyaan lebih lanjut, silakan menghubungi kami.","","Hormat kami,","{{PENANDATANGAN}}","PT. Berca Mandiri Perkasa - Branch Cilegon"]),
   fuWa: J(["Selamat {{SAPA}}, {{PIC}}","{{CUSTOMER}}","","Saya {{PENANDATANGAN}} dari PT. Berca Mandiri Perkasa. Mau menindaklanjuti penawaran yang sudah kami kirim:","- No. Penawaran: {{DOCNO}}","- Tanggal: {{TANGGAL}}","{{ITEM_LINE}}","- Total: {{TOTAL}}","","Bagaimana kabarnya? Apakah ada yang perlu kami sesuaikan (harga, stock, atau estimasi pengiriman)?","{{CATATAN_EXPIRED}}","Kalau sudah ada keputusan, kabari ya, kami siap bantu proses PO-nya. Kira-kira kapan kami bisa dapat kabarnya?","","Salam,","{{PENANDATANGAN}} - PT. Berca Mandiri Perkasa"]),
   fuEmailSubject: "Follow Up Penawaran Harga No. {{DOCNO}} - {{CUSTOMER}}",
@@ -658,6 +661,9 @@ const BERCA_BRANCHES = ["Asem Reges","Balikpapan","Bandung","Banjarmasin","Batam
 const INDENT_ORIGINS = ["China","Singapura","Jepang"];
 const DEFAULT_BANK_TEXT = "NOMOR REKENING BCA : 2415004000 a.n. PT. BERCA MANDIRI PERKASA";
 const STOCK_DISCLAIMER = "Ketersediaan stock dapat berubah sewaktu-waktu.";
+// Versi Inggris khusus tampilan preview/PDF penawaran (draft WA/email ke customer tetap Indonesia)
+const STOCK_DISCLAIMER_EN = "Stock availability is subject to change without notice.";
+const DEFAULT_BANK_TEXT_EN = "BCA ACCOUNT NO. : 2415004000, ACCOUNT NAME : PT. BERCA MANDIRI PERKASA";
 // Stock per baris = daftar lokasi: [{loc, detail, qty, days}]. loc = nama cabang | "INDENT" | "LAIN".
 // Kompatibel dengan format lama (satu lokasi: stockLoc/stockDetail/stockDays).
 function getStocks(r){
@@ -689,6 +695,8 @@ function stockText(r){
 // Jenis relasi nomor part di baris bawah: "replaces" (default, sesuai AIS: part ini BARU dan nomor tsb adalah Old P/N)
 // atau "replacedBy" (part ini sudah di-SUPERSEDE, nomor tsb adalah New P/N). Teks label tampil di penawaran.
 function supLabel(kind){ return kind==="replacedBy" ? "SUPERSEDE, diganti menjadi No. Part baru" : "PART NO. BARU, menggantikan No. Part lama"; }
+function supLabelEn(kind){ return kind==="replacedBy" ? "SUPERSEDED, replaced by new Part No." : "NEW PART NO., replacing old Part No."; }
+function stockTextEn(r){ return stockText(r).replace(/\(est\. tiba (\d+) hari\)/g,"(est. arrival $1 days)"); }
 function supNote(r){
   const pn = (r.desc||"").split(",")[0].trim();
   return r.supKind==="replacedBy"
@@ -2232,6 +2240,12 @@ function MainApp({onDisconnect, binId}){
   const [quoHideStock,setQuoHideStock] = useState(true); // lokasi stock + disclaimer stock
   const [quoHideOem,setQuoHideOem] = useState(true);     // tanda OEM (AGC 20)
   const [quoHideBank,setQuoHideBank] = useState(true);   // nomor rekening di penawaran (tertutup = tidak tampil di preview/PDF)
+  const [quoLang,setQuoLang] = useState("en");             // bahasa teks otomatis di preview/PDF + draft WA/email penawaran: "en" | "id"
+  const isId = quoLang==="id";
+  const tq = (en,id)=> isId ? id : en;
+  const tplKey = k=> isId ? k : k+"En";
+  const supLabelQ = k=> isId ? supLabel(k) : supLabelEn(k);
+  const stockTextQ = r=> isId ? stockText(r) : stockTextEn(r);
   const [quoShowList,setQuoShowList] = useState(false);  // true = tabel preview/PDF menampilkan kolom Harga List, Disc, Harga Net per part (default tertutup)
   const [quoBankText,setQuoBankText] = useState("");     // teks rekening khusus penawaran ini; kosong = pakai default dari Pengaturan penawaran
   const [quoPpnExclude,setQuoPpnExclude] = useState(false); // true = customer minta PPN tidak ditampilkan, ditulis "Exclude PPN"
@@ -3511,11 +3525,11 @@ function MainApp({onDisconnect, binId}){
   const quoTermsLines = (quoTermsAuto ? quoTermsAutoText : quoTermsText).split("\n").map(x=>x.trim()).filter(Boolean);
 
   // ===== Pengaturan penawaran (disimpan di Cloud, ikut ke semua perangkat) =====
-  const QS_DEFAULT = {ppn:"11", branch:"02-CILEGON", custPo:"BY VISIT", validity:"Penawaran Berlaku 2 minggu.", watermark:true, bank:""};
+  const QS_DEFAULT = {ppn:"11", branch:"02-CILEGON", custPo:"BY VISIT", validity:"Quotation valid for 2 weeks.", watermark:true, bank:""};
   const [quoSettings,setQuoSettings] = useState(QS_DEFAULT);
   const [qsDraft,setQsDraft] = useState(QS_DEFAULT);
   const ppnDefault = quoSettings.ppn;
-  const quoBankShown = (quoBankText||"").trim() || (quoSettings.bank||"").trim() || DEFAULT_BANK_TEXT;
+  const quoBankShown = (quoBankText||"").trim() || (quoSettings.bank||"").trim() || (quoLang==="id" ? DEFAULT_BANK_TEXT : DEFAULT_BANK_TEXT_EN);
   useEffect(()=>{
     (async()=>{
       try{
@@ -3778,7 +3792,7 @@ function MainApp({onDisconnect, binId}){
     format: quoFormat, branch: quoBranch, docNo: quoDocNo.trim(), docDate: quoDocDate,
     customerName: UC(quoCustomerName.trim()), address: quoAddress.trim(), phone: quoPhone.trim(),
     attn: quoAttn.trim(), model: quoModel.trim(), sn: quoSN.trim(), merk: quoMerk.trim(),
-    custPoNo: quoCustPoNo.trim(), prNo: quoPrNo.trim(), aisRev: quoAisRev || undefined, discPct: quoDiscPct, baseDiscPct: quoBaseDisc, manualDiscPct: quoManualDiscPct, ppnPct: quoPpnPct, ppnExclude: quoPpnExclude, hideDisc: quoHideDisc, hideStock: quoHideStock, hideOem: quoHideOem, hideBank: quoHideBank, showList: quoShowList, bankText: quoBankText.trim(),
+    custPoNo: quoCustPoNo.trim(), prNo: quoPrNo.trim(), aisRev: quoAisRev || undefined, discPct: quoDiscPct, baseDiscPct: quoBaseDisc, manualDiscPct: quoManualDiscPct, ppnPct: quoPpnPct, ppnExclude: quoPpnExclude, hideDisc: quoHideDisc, hideStock: quoHideStock, hideOem: quoHideOem, hideBank: quoHideBank, showList: quoShowList, lang: quoLang, bankText: quoBankText.trim(),
     aisRows: quoAisRows, spareParts: quoSpareParts, consumable: quoConsumable, service: quoService,
     scopeOn: quoScopeOn, scopeAuto: quoScopeAuto, scopeText: quoScopeAuto?quoScopeAutoText:quoScopeText, scopeTitle: quoScopeTitle, termsAuto: quoTermsAuto, termsText: quoTermsAuto?quoTermsAutoText:quoTermsText,
     signerId: signers.activeId || null,
@@ -3860,7 +3874,7 @@ function MainApp({onDisconnect, binId}){
     setQuoFormat(q.format); setQuoBranch(q.branch||"02-CILEGON"); setQuoDocNo(q.docNo||""); setQuoDocDate(q.docDate||localISO());
     setQuoCustomerName(UC(q.customerName||"")); setQuoAddress(q.address||""); setQuoPhone(q.phone||"");
     setQuoAttn(q.attn||""); setQuoModel(q.model||""); setQuoSN(q.sn||""); setQuoMerk(q.merk||"");
-    setQuoCustPoNo(q.custPoNo||"BY VISIT"); setQuoPrNo(q.prNo||""); setQuoAisRev(q.aisRev||null); setQuoDiscPct(q.discPct||"0"); setQuoBaseDisc(q.baseDiscPct||""); setQuoManualDiscPct(q.manualDiscPct||"0"); setQuoPpnPct(q.ppnPct!=null?q.ppnPct:"11"); setQuoPpnExclude(!!q.ppnExclude); setQuoHideDisc((q.hideDisc!==undefined ? q.hideDisc : q.hideInternal)!==false); setQuoHideStock((q.hideStock!==undefined ? q.hideStock : q.hideInternal)!==false); setQuoHideOem(q.hideOem!==false); setQuoHideBank(q.hideBank!==false); setQuoShowList(!!q.showList); setQuoBankText(q.bankText||"");
+    setQuoCustPoNo(q.custPoNo||"BY VISIT"); setQuoPrNo(q.prNo||""); setQuoAisRev(q.aisRev||null); setQuoDiscPct(q.discPct||"0"); setQuoBaseDisc(q.baseDiscPct||""); setQuoManualDiscPct(q.manualDiscPct||"0"); setQuoPpnPct(q.ppnPct!=null?q.ppnPct:"11"); setQuoPpnExclude(!!q.ppnExclude); setQuoHideDisc((q.hideDisc!==undefined ? q.hideDisc : q.hideInternal)!==false); setQuoHideStock((q.hideStock!==undefined ? q.hideStock : q.hideInternal)!==false); setQuoHideOem(q.hideOem!==false); setQuoHideBank(q.hideBank!==false); setQuoShowList(!!q.showList); setQuoLang(q.lang==="id" ? "id" : "en"); setQuoBankText(q.bankText||"");
     setQuoScopeOn(!!q.scopeOn); setQuoScopeAuto(q.scopeAuto!==false); setQuoScopeText(q.scopeText||""); setQuoScopeTitle(q.scopeTitle||"SCOPE PEKERJAAN / SERVICE"); setQuoTermsAuto(q.termsAuto!==false); setQuoTermsText(q.termsText||"");
     setQuoAisRows(q.aisRows && q.aisRows.length ? q.aisRows : [{agc:"24", desc:"", qty:"", unitPrice:""}]);
     setQuoSpareParts(q.spareParts && q.spareParts.length ? q.spareParts : [{desc:"", qty:"", unitPrice:"", remark:""}]);
@@ -3967,7 +3981,7 @@ function MainApp({onDisconnect, binId}){
     setQuoEditingId(null);
     setQuoDocNo(""); setQuoCustomerId(""); setQuoCustomerName(""); setQuoAddress(""); setQuoPhone("");
     setQuoAttn(""); setQuoMerk(""); setQuoModel(""); setQuoSN(""); setQuoCustPoNo("BY VISIT"); setQuoPrNo("");
-    setQuoAisRev(null); setQuoDiscPct("0"); setQuoBaseDisc(""); setQuoManualDiscPct("0"); setQuoPpnPct(ppnDefault); setQuoPpnExclude(false); setQuoHideDisc(true); setQuoHideStock(true); setQuoHideOem(true); setQuoHideBank(true); setQuoShowList(false); setQuoBankText("");
+    setQuoAisRev(null); setQuoDiscPct("0"); setQuoBaseDisc(""); setQuoManualDiscPct("0"); setQuoPpnPct(ppnDefault); setQuoPpnExclude(false); setQuoHideDisc(true); setQuoHideStock(true); setQuoHideOem(true); setQuoHideBank(true); setQuoShowList(false); setQuoLang("en"); setQuoBankText("");
     setQuoScopeAuto(true); setQuoScopeText(""); setQuoScopeTitle("SCOPE PEKERJAAN / SERVICE"); setQuoTermsAuto(true); setQuoTermsText("");
     setQuoAisRows([{agc:"24", desc:"", qty:"", unitPrice:""}]);
     setQuoSpareParts([{desc:"", qty:"", unitPrice:"", remark:""}]);
@@ -4464,55 +4478,80 @@ function MainApp({onDisconnect, binId}){
     );
   };
   const draftTexts = useMemo(()=>{
-    const picName = (quoAttn||"").replace(/^ATTN\s*/i,"").trim() || "Bapak/Ibu";
+    const en = quoLang!=="id";
     const totalAll = quoFormat==="ais"
       ? Math.round(quoAisCalc.total)
       : Math.round(quoManualCalc.spareParts.total + quoManualCalc.consumable.total + quoManualCalc.service.total);
-    const dateStr = quoDocDate ? new Date(quoDocDate+"T00:00:00").toLocaleDateString('id-ID',{day:'2-digit',month:'2-digit',year:'numeric'}) : "-";
+    const dateStr = quoDocDate ? new Date(quoDocDate+"T00:00:00").toLocaleDateString(en?'en-GB':'id-ID',{day:'2-digit',month:'2-digit',year:'numeric'}) : "-";
     const unitLabel = [quoMerk, quoModel].filter(Boolean).join(" ");
     const hasUnitInfo = !!(quoMerk || quoModel || quoSN);
-    const unitPhraseWa = hasUnitInfo
-      ? "untuk unit "+unitLabel+(quoSN?" (SN: "+quoSN+")":"")+" "
-      : "";
     const unitPhraseEmail = hasUnitInfo
-      ? "untuk unit "+unitLabel+(quoSN?" (Serial Number: "+quoSN+")":"")
-      : "sesuai kebutuhan yang telah didiskusikan";
+      ? (en ? "for unit " : "untuk unit ")+unitLabel+(quoSN?(en?" (Serial Number: ":" (Serial Number: ")+quoSN+")":"")
+      : (en ? "as discussed" : "sesuai kebutuhan yang telah didiskusikan");
     const subjectUnit = unitLabel || "Spare Part & Consumable";
+    const supNoteL = r=>{
+      const pn = (r.desc||"").split(",")[0].trim();
+      if(!en) return supNote(r);
+      return r.supKind==="replacedBy"
+        ? "- "+pn+" has been superseded by new Part No. "+r.supersede
+        : "- "+pn+" is the new Part No., replacing old Part No. "+r.supersede;
+    };
 
     const supRows = (quoFormat==="ais" ? quoAisCalc.rows : quoManualCalc.spareParts.rows).filter(r=>r.supersede);
-    const supLines = supRows.map(supNote).join("\n");
-    const supWa = supRows.length ? "Catatan pergantian No. Part:\n"+supLines+"\n\n" : "";
-    const supEmail = supRows.length ? "Catatan: terdapat pergantian nomor part pada item berikut, mohon dicek pada dokumen terlampir:\n"+supLines+"\n\n" : "";
+    const supLines = supRows.map(supNoteL).join("\n");
+    const supWa = supRows.length ? (en ? "Part number change notes:\n" : "Catatan pergantian No. Part:\n")+supLines+"\n\n" : "";
+    const supEmail = supRows.length ? (en ? "Note: the following items have a part number change, please refer to the attached document:\n" : "Catatan: terdapat pergantian nomor part pada item berikut, mohon dicek pada dokumen terlampir:\n")+supLines+"\n\n" : "";
 
+    const stkOf = r=> en ? stockTextEn(r) : stockText(r);
+    const stkDisc = en ? STOCK_DISCLAIMER_EN : STOCK_DISCLAIMER;
     const stkRows = quoHideStock ? [] : (quoFormat==="ais" ? quoAisCalc.rows : quoManualCalc.spareParts.rows).filter(r=>!r.hideStock && stockText(r));
-    const stkLines = stkRows.map(r=>"- "+(r.desc||"").split(",")[0].trim()+": "+stockText(r)).join("\n");
-    const stkWa = stkRows.length ? "Info ketersediaan barang:\n"+stkLines+"\n("+STOCK_DISCLAIMER+")\n\n" : "";
-    const stkEmail = stkRows.length ? "Informasi ketersediaan barang:\n"+stkLines+"\n"+STOCK_DISCLAIMER+"\n\n" : "";
+    const stkLines = stkRows.map(r=>"- "+(r.desc||"").split(",")[0].trim()+": "+stkOf(r)).join("\n");
+    const stkWa = stkRows.length ? (en ? "Item availability:\n" : "Info ketersediaan barang:\n")+stkLines+"\n("+stkDisc+")\n\n" : "";
+    const stkEmail = stkRows.length ? (en ? "Item availability information:\n" : "Informasi ketersediaan barang:\n")+stkLines+"\n"+stkDisc+"\n\n" : "";
+
+    // Catatan diskon per part ikut ke draft hanya bila diskon tampil di penawaran (Diskon per part atau Harga sebelum diskon terbuka)
+    const discOpen = quoShowList || !quoHideDisc;
+    const discSrc = quoFormat==="ais" ? {rows:quoAisCalc.rows, g:Number(quoDiscPct)||0} : {rows:quoManualCalc.spareParts.rows, g:Number(quoManualDiscPct)||0};
+    const discAnyRow = discSrc.rows.some(r=>r.dPct>0);
+    const discItems = !discOpen ? [] : discSrc.rows.filter(r=>String(r.desc||"").trim() && !r.hideDisc).map(r=>({pn:String(r.desc).split(",")[0].trim(), dp:(r.dPct>0 ? r.dPct : (discAnyRow ? 0 : discSrc.g)), remark:String(r.remark||"").trim()}));
+    const discMax = discItems.reduce((m,x)=>Math.max(m,x.dp),0);
+    const pctTxt = n => String(Math.round(n*100)/100);
+    const discLines = discItems.filter(x=>x.remark || x.dp!==discMax).map(x=> en
+      ? "- "+x.pn+": "+pctTxt(x.dp)+"% discount"+(x.remark ? " ("+x.remark+")" : "")
+      : "- "+x.pn+": diskon "+pctTxt(x.dp)+"%"+(x.remark ? " ("+x.remark+")" : ""));
+    const discRest = discItems.some(x=>x.dp===discMax && !x.remark);
+    const discCore = discMax<=0 ? "" : (discLines.length
+      ? (en ? "Discount notes per part:\n" : "Catatan diskon per part:\n")+discLines.join("\n")+(discRest ? (en ? "\nOther parts: "+pctTxt(discMax)+"% discount." : "\nPart lainnya: diskon "+pctTxt(discMax)+"%.") : "")
+      : (en ? "A "+pctTxt(discMax)+"% discount applies to all parts." : "Diskon "+pctTxt(discMax)+"% untuk seluruh part."));
+    const discNote = discCore ? discCore+"\n\n" : "";
 
     const ppnTag = quoPpnExclude ? " (Exclude PPN)" : ((Number(quoPpnPct)||0)>0 ? " (Incl. PPN)" : "");
     let breakdownWa = "";
     if(quoFormat==="manual"){
-      breakdownWa = "Ringkasan Penawaran:\n"
+      breakdownWa = (en ? "Quotation Summary:\n" : "Ringkasan Penawaran:\n")
         + "- Spare Parts"+ppnTag+": "+formatRupiah(Math.round(quoManualCalc.spareParts.total))+"\n"
         + "- Consumable"+ppnTag+": "+formatRupiah(Math.round(quoManualCalc.consumable.total))+"\n"
         + "- Service"+ppnTag+": "+formatRupiah(Math.round(quoManualCalc.service.total))+"\n\n";
     }
 
-    const picShort = picFromAttn(quoAttn);
-    const picFormalQ = picShort.replace(/^Pak /,"Bapak ").replace(/^Bu /,"Ibu ");
+    const picShort0 = picFromAttn(quoAttn);
+    const picShort = en ? picShort0.replace(/^Pak /,"Mr. ").replace(/^Bapak /,"Mr. ").replace(/^Bu /,"Ms. ").replace(/^Ibu /,"Ms. ").replace(/^Bapak\/Ibu$/,"Sir/Madam") : picShort0;
+    const picFormalQ = en ? picShort : picShort0.replace(/^Pak /,"Bapak ").replace(/^Bu /,"Ibu ");
+    const hNow = new Date().getHours();
+    const sapa = en ? (hNow<11 ? "morning" : (hNow<18 ? "afternoon" : "evening")) : greetingByHour();
     const vars = {
-      SAPA: greetingByHour(), PIC: picShort, PIC_FORMAL: picFormalQ, CUSTOMER: quoCustomerName, DOCNO: quoDocNo||"-", TANGGAL: dateStr,
-      UNIT_WA: hasUnitInfo ? "untuk unit "+unitLabel+(quoSN?" (SN: "+quoSN+")":"") : "",
+      SAPA: sapa, PIC: picShort, PIC_FORMAL: picFormalQ, CUSTOMER: quoCustomerName, DOCNO: quoDocNo||"-", TANGGAL: dateStr,
+      UNIT_WA: hasUnitInfo ? (en ? "for unit " : "untuk unit ")+unitLabel+(quoSN?" (SN: "+quoSN+")":"") : "",
       UNIT_EMAIL: unitPhraseEmail, UNIT_LABEL: subjectUnit,
       RINGKASAN: breakdownWa.trim(), GRAND_TOTAL: formatRupiah(totalAll), TOTAL: formatRupiah(totalAll),
       CATATAN_SUPERSEDE: "", INFO_STOK: "", PENANDATANGAN: signerName||"M. Rizal Fauzi"
     };
-    const wa = fillTpl(getTpl("waQuo"), {...vars, CATATAN_SUPERSEDE: supWa.trim(), INFO_STOK: stkWa.trim()});
-    const emailSubject = fillTpl(getTpl("emailQuoSubject"), vars);
-    const emailBody = fillTpl(getTpl("emailQuo"), {...vars, CATATAN_SUPERSEDE: supEmail.trim(), INFO_STOK: stkEmail.trim()});
+    const wa = fillTpl(getTpl(tplKey("waQuo")), {...vars, CATATAN_SUPERSEDE: (supWa+discNote).trim(), INFO_STOK: stkWa.trim()});
+    const emailSubject = fillTpl(getTpl(tplKey("emailQuoSubject")), vars);
+    const emailBody = fillTpl(getTpl(tplKey("emailQuo")), {...vars, CATATAN_SUPERSEDE: (supEmail+discNote).trim(), INFO_STOK: stkEmail.trim()});
 
     return { wa, emailSubject, emailBody };
-  },[quoFormat, quoAisCalc, quoManualCalc, quoAttn, quoCustomerName, quoMerk, quoModel, quoSN, quoDocNo, quoDocDate, signerName, quoPpnPct, quoPpnExclude, draftTpl]);
+  },[quoFormat, quoAisCalc, quoManualCalc, quoAttn, quoCustomerName, quoMerk, quoModel, quoSN, quoDocNo, quoDocDate, signerName, quoPpnPct, quoPpnExclude, draftTpl, quoShowList, quoHideDisc, quoDiscPct, quoManualDiscPct, quoLang, quoHideStock]);
 
   // ===== Rincian harga list vs net (pelengkap penawaran, untuk approval manajemen customer) =====
   const listVsNetText = useMemo(()=>{
@@ -4524,6 +4563,7 @@ function MainApp({onDisconnect, binId}){
       : [{rows: quoManualCalc.spareParts.rows, g: Number(quoManualDiscPct)||0},
          {rows: quoManualCalc.consumable.rows, g: 0},
          {rows: quoManualCalc.service.rows, g: 0}];
+    const en = quoLang!=="id";
     const items = [];
     parts.forEach(sec=>{
       const anyRow = sec.rows.some(r=>r.dPct>0);
@@ -4540,10 +4580,10 @@ function MainApp({onDisconnect, binId}){
     });
     if(!items.length) return "";
     const lines = items.map((it,i)=>{
-      const per = it.qty>1 ? " per pcs" : "";
+      const per = it.qty>1 ? (en ? " per pc" : " per pcs") : "";
       const body = it.dp>0
         ? numID(it.list)+" -> "+numID(it.net)+per+" (disc "+(Math.round(it.dp*100)/100)+"%)"
-        : numID(it.list)+per+" (tanpa diskon)";
+        : numID(it.list)+per+(en ? " (no discount)" : " (tanpa diskon)");
       return (i+1)+". "+it.name+" x"+it.qty+" : "+body;
     });
     const totalList = items.reduce((t,it)=>t+it.qty*it.list,0);
@@ -4551,23 +4591,23 @@ function MainApp({onDisconnect, binId}){
     const ppn = Math.round(totalNet*ppnPct/100);
     const docNo = quoDocNo ? " "+quoDocNo : "";
     const out = [];
-    out.push("Berikut rincian harga per item untuk penawaran"+docNo+" (belum PPN), supaya selisih diskonnya terlihat:");
+    out.push(en ? "Below is the per-item price breakdown for quotation"+docNo+" (excluding PPN), so the discount is visible:" : "Berikut rincian harga per item untuk penawaran"+docNo+" (belum PPN), supaya selisih diskonnya terlihat:");
     out.push("");
     out.push(...lines);
     out.push("");
-    out.push("Total sebelum diskon : "+numID(totalList));
-    out.push("Potongan diskon : "+numID(totalList-totalNet));
-    out.push("Total setelah diskon : "+numID(totalNet));
+    out.push((en ? "Total before discount : " : "Total sebelum diskon : ")+numID(totalList));
+    out.push((en ? "Discount amount : " : "Potongan diskon : ")+numID(totalList-totalNet));
+    out.push((en ? "Total after discount : " : "Total setelah diskon : ")+numID(totalNet));
     if(ppnPct>0){
       out.push("PPN "+ppnPct+"% : "+numID(ppn));
       out.push("Grand Total : "+numID(totalNet+ppn));
     } else if(quoPpnExclude){
-      out.push("(Harga exclude PPN)");
+      out.push(en ? "(Prices exclude PPN)" : "(Harga exclude PPN)");
     }
     out.push("");
-    out.push("Penawaran yang resmi tetap dokumen yang sudah dikirim, rincian ini sebagai pelengkap.");
+    out.push(en ? "The official quotation remains the document already sent; this breakdown is for reference." : "Penawaran yang resmi tetap dokumen yang sudah dikirim, rincian ini sebagai pelengkap.");
     return out.join("\n");
-  },[quoFormat, quoAisCalc, quoManualCalc, quoDiscPct, quoManualDiscPct, quoPpnPct, quoPpnExclude, quoDocNo]);
+  },[quoFormat, quoAisCalc, quoManualCalc, quoDiscPct, quoManualDiscPct, quoPpnPct, quoPpnExclude, quoDocNo, quoLang]);
 
   // ===== Draft email ke Mas Alif: revisi diskon / unit price di AIS =====
   const [alifModeSel,setAlifModeSel] = useState("auto"); // auto | disc | price
@@ -4692,26 +4732,26 @@ function MainApp({onDisconnect, binId}){
         <tr><th colSpan={6+nc} className="quo-manual-section-head">{title}</th></tr>
         <tr>
           <th style={{width:26}}>No</th>
-          <th>Desc</th>
-          <th style={{width:40}}>QTY</th>{quoShowList && <th style={{width:78}}>Harga List</th>}{quoShowList && <th style={{width:46}}>Disc</th>}<th style={{width:85}}>{quoShowList ? "Harga Net" : "Unit Price"}</th><th style={{width:85}}>Ext Price</th><th style={{width:70}}>Remark</th>
+          <th>{tq("Desc","Deskripsi")}</th>
+          <th style={{width:40}}>QTY</th>{quoShowList && <th style={{width:78}}>{tq("List Price","Harga List")}</th>}{quoShowList && <th style={{width:46}}>Disc</th>}<th style={{width:85}}>{quoShowList ? tq("Net Price","Harga Net") : tq("Unit Price","Harga Satuan")}</th><th style={{width:85}}>{tq("Ext Price","Harga Total")}</th><th style={{width:70}}>{tq("Remark","Keterangan")}</th>
         </tr>
       </thead>
       <tbody>
         {shownRows.map((r,idx)=>(
           <tr key={idx}>
             <td>{idx+1}</td>
-            <td>{r.desc}{r.supersede ? <div className="quo-supersede">{supLabel(r.supKind)} : {r.supersede}</div> : null}{(!quoHideOem && isOemRow(r)) ? <div className="quo-stock">Part OEM</div> : null}{(!quoHideStock && !r.hideStock && stockText(r)) ? <div className="quo-stock">{stockText(r)}</div> : null}</td>
+            <td>{r.desc}{r.supersede ? <div className="quo-supersede">{supLabelQ(r.supKind)} : {r.supersede}</div> : null}{(!quoHideOem && isOemRow(r)) ? <div className="quo-stock">Part OEM</div> : null}{(!quoHideStock && !r.hideStock && stockText(r)) ? <div className="quo-stock">{stockTextQ(r)}</div> : null}</td>
             <td style={{textAlign:"right"}}>{r.qtyNum||""}</td>
             {quoShowList && <td style={{textAlign:"right"}}>{listPriceTxt(r)}</td>}
             {quoShowList && <td style={{textAlign:"right"}}>{listDiscTxt(r)}</td>}
             <td style={{textAlign:"right"}}>{r.priceNum?r.priceNum.toLocaleString("id-ID"):""}</td>
             <td style={{textAlign:"right"}}>{r.ext?r.ext.toLocaleString("id-ID"):""}</td>
-            <td>{r.remark}{(r.dPct>0 && !r.hideDisc) ? <div style={{fontWeight:700}}>Diskon {r.dPct}%</div> : null}</td>
+            <td>{r.remark}{(r.dPct>0 && !r.hideDisc) ? <div style={{fontWeight:700}}>{tq("Discount","Diskon")} {r.dPct}%</div> : null}</td>
           </tr>
         ))}
-        <tr className="quo-manual-total-row"><td colSpan={3+nc}></td><td className="quo-manual-total-lbl">TOTAL VALUE</td><td className="quo-manual-total-val">{calc.totalValue.toLocaleString("id-ID")}</td><td></td></tr>
+        <tr className="quo-manual-total-row"><td colSpan={3+nc}></td><td className="quo-manual-total-lbl">{tq("TOTAL VALUE","TOTAL HARGA")}</td><td className="quo-manual-total-val">{calc.totalValue.toLocaleString("id-ID")}</td><td></td></tr>
         {calc.discAmt>0 && (
-          <tr className="quo-manual-total-row"><td colSpan={3+nc}></td><td className="quo-manual-total-lbl">{(hasDisc && (Number(quoManualDiscPct)||0)>0 && !calc.rows.some(r=>r.dPct>0)) ? ("DISC."+quoManualDiscPct+"%") : "DISC."}</td><td className="quo-manual-total-val">{calc.discAmt.toLocaleString("id-ID")}</td><td></td></tr>
+          <tr className="quo-manual-total-row"><td colSpan={3+nc}></td><td className="quo-manual-total-lbl">{(hasDisc && (Number(quoManualDiscPct)||0)>0 && !calc.rows.some(r=>r.dPct>0)) ? (tq("DISC.","DISKON")+" "+quoManualDiscPct+"%") : tq("DISC.","DISKON")}</td><td className="quo-manual-total-val">{calc.discAmt.toLocaleString("id-ID")}</td><td></td></tr>
         )}
         {quoPpnExclude ? (
           calc.totalValue>0 && <tr className="quo-manual-total-row"><td colSpan={4+nc}></td><td style={{textAlign:"right",fontStyle:"italic"}}>Exclude PPN</td><td></td></tr>
@@ -5849,6 +5889,9 @@ function MainApp({onDisconnect, binId}){
             <button type="button" className="icon-btn" style={{fontWeight:700}} onClick={()=>setQuoHideOem(v=>!v)}>Tanda OEM: {quoHideOem ? "Tertutup" : "Terbuka"}</button>
             <button type="button" className="icon-btn" style={{fontWeight:700}} onClick={()=>setQuoHideBank(v=>!v)}>No. rekening: {quoHideBank ? "Tertutup" : "Terbuka"}</button>
             <button type="button" className="icon-btn" style={{fontWeight:700}} onClick={()=>setQuoShowList(v=>!v)}>Harga sebelum diskon: {quoShowList ? "Terbuka" : "Tertutup"}</button>
+            <span style={{fontSize:12,fontWeight:700,marginLeft:6}}>Bahasa penawaran dan draft:</span>
+            <button type="button" className="icon-btn" style={quoLang==="id" ? {fontWeight:700,background:"var(--ink)",color:"#fff"} : {fontWeight:700}} onClick={()=>setQuoLang("id")}>Indonesia</button>
+            <button type="button" className="icon-btn" style={quoLang==="en" ? {fontWeight:700,background:"var(--ink)",color:"#fff"} : {fontWeight:700}} onClick={()=>setQuoLang("en")}>English</button>
             <label style={{fontSize:12,display:"flex",gap:5,alignItems:"center",cursor:"pointer"}}><input type="checkbox" checked={quoAutoTrack} onChange={e=>setQuoAutoTrack(e.target.checked)} />Part indent / stock cabang otomatis masuk Tracking Part saat disimpan</label>
             <span className="price-hint" style={{margin:0}}>{"Diskon: "+(quoHideDisc ? "tertutup (Unit Price di preview/PDF = harga net, baris DISC tidak tampil)" : "terbuka (diskon per part dan baris DISC tampil)")+". Stock: "+(quoHideStock ? "tertutup" : "terbuka (lokasi stock tampil)")+". OEM: "+(quoHideOem ? "tertutup" : "terbuka (tulisan Part OEM tampil)")+". Info diskon, stock, dan OEM tetap terlihat di form ini. No. rekening: "+(quoHideBank ? "tertutup" : (quoBankShown ? "terbuka (tampil di bawah tabel)" : "terbuka"))+"."}</span>
             {quoShowList && <span className="price-hint" style={{margin:0,fontWeight:700}}>Harga sebelum diskon terbuka: tabel preview/PDF menampilkan kolom Harga List, Disc, dan Harga Net per part (mengalahkan tombol Diskon per part di atas). Part yang diskonnya disembunyikan per baris dikosongkan kolom list dan disc-nya.</span>}
@@ -6216,38 +6259,37 @@ function MainApp({onDisconnect, binId}){
                 <img src={BERCA_LOGO_B64} alt="BERCA" className="quo-logo-img" />
                 <div className="quo-ais-company">PT. BERCA<br/>MANDIRI PERKASA</div>
               </div>
-              <div className="quo-title" style={{textAlign:"center",marginBottom:14}}>QUOTATION</div>
+              <div className="quo-title" style={{textAlign:"center",marginBottom:14}}>{tq("QUOTATION","PENAWARAN HARGA")}</div>
               <div className="quo-ais-info">
                 <div className="quo-ais-info-col">
-                  <div><b>BRANCH</b> : {quoBranch}</div>
+                  <div><b>{tq("BRANCH","CABANG")}</b> : {quoBranch}</div>
                   <div><b>CUSTOMER</b> : {quoCustomerName}</div>
-                  <div><b>ADDRESS</b> : {quoAddress}</div>
-                  <div><b>PHONE</b> : {quoPhone}</div>
+                  <div><b>{tq("ADDRESS","ALAMAT")}</b> : {quoAddress}</div>
+                  <div><b>{tq("PHONE","TELEPON")}</b> : {quoPhone}</div>
                   <div><b>N.P.W.P</b> : </div>
-                  <div><b>DEL.ADDR</b> : {quoAddress}</div>
+                  <div><b>{tq("DEL.ADDR","ALAMAT KIRIM")}</b> : {quoAddress}</div>
                   <div><b>MODEL</b> : {quoModel}</div>
-                  <div><b>REMARKS</b> : {quoAttn}</div>
+                  <div><b>{tq("REMARKS","KETERANGAN")}</b> : {quoAttn}</div>
                 </div>
                 <div className="quo-ais-info-col">
-                  <div><b>DOCUMENT NO</b> : {quoDocNo}</div>
-                  <div><b>DOCUMENT DATE</b> : {quoDocDate ? new Date(quoDocDate+"T00:00:00").toLocaleDateString('id-ID',{day:'2-digit',month:'2-digit',year:'numeric'}) : ""}</div>
+                  <div><b>{tq("DOCUMENT NO","NO. DOKUMEN")}</b> : {quoDocNo}</div>
+                  <div><b>{tq("DOCUMENT DATE","TGL. DOKUMEN")}</b> : {quoDocDate ? new Date(quoDocDate+"T00:00:00").toLocaleDateString('id-ID',{day:'2-digit',month:'2-digit',year:'numeric'}) : ""}</div>
                   <div><b>FAX</b> : </div>
-                  <div><b>CUSTOMER PO NO</b> : {quoCustPoNo}</div>
-                  <div><b>CURR</b> : IDR</div>
-                  <div><b>SERIAL NO</b> : {quoSN}</div>
+                  <div><b>{tq("CUSTOMER PO NO","NO. PO CUSTOMER")}</b> : {quoCustPoNo}</div>
+                  <div><b>{tq("CURR","MATA UANG")}</b> : IDR</div>
+                  <div><b>{tq("SERIAL NO","NO. SERI")}</b> : {quoSN}</div>
                 </div>
               </div>
               <div className="quo-ais-note">
-                NOTE : HARGA DAPAT BERUBAH SEWAKTU-WAKTU TANPA PEMBERITAHUAN<br/>
-                &nbsp;&nbsp;&nbsp;PRICE IS SUBJECT TO CHANGE WITHOUT NOTICED
-                {quoAnyStock && !quoHideStock && <React.Fragment><br/>&nbsp;&nbsp;&nbsp;STOCK : KETERSEDIAAN STOCK DAPAT BERUBAH SEWAKTU-WAKTU</React.Fragment>}
+                NOTE : {tq("PRICE IS SUBJECT TO CHANGE WITHOUT NOTICE","HARGA DAPAT BERUBAH SEWAKTU-WAKTU TANPA PEMBERITAHUAN")}
+                {quoAnyStock && !quoHideStock && <React.Fragment><br/>&nbsp;&nbsp;&nbsp;STOCK : {tq("STOCK AVAILABILITY IS SUBJECT TO CHANGE WITHOUT NOTICE","KETERSEDIAAN STOCK DAPAT BERUBAH SEWAKTU-WAKTU")}</React.Fragment>}
               </div>
               <table className="quo-ais-table">
-                <thead><tr><th>NO.</th><th>AGC</th><th>PART NUMBER / DESCRIPTION</th><th>QTY</th>{quoShowList && <th>HARGA LIST</th>}{quoShowList && <th>DISC</th>}<th>{quoShowList ? "HARGA NET" : "UNIT PRICE"}</th><th>EXT.PRICE</th></tr></thead>
+                <thead><tr><th>NO.</th><th>AGC</th><th>{tq("PART NUMBER / DESCRIPTION","NO. PART / DESKRIPSI")}</th><th>QTY</th>{quoShowList && <th>{tq("LIST PRICE","HARGA LIST")}</th>}{quoShowList && <th>{tq("DISC","DISC")}</th>}<th>{quoShowList ? tq("NET PRICE","HARGA NET") : tq("UNIT PRICE","HARGA SATUAN")}</th><th>{tq("EXT.PRICE","HARGA TOTAL")}</th></tr></thead>
                 <tbody>
                   {quoAisView.rows.map((r,idx)=>(
                     <tr key={idx}>
-                      <td>{idx+1}</td><td>{r.agc}</td><td>{r.desc}{r.supersede ? <div className="quo-supersede">{supLabel(r.supKind)} : {r.supersede}</div> : null}{(!quoHideOem && isOemRow(r)) ? <div className="quo-stock">Part OEM</div> : null}{(!quoHideStock && !r.hideStock && stockText(r)) ? <div className="quo-stock">{stockText(r)}</div> : null}{(r.dPct>0 && !r.hideDisc) ? <div className="quo-stock">Diskon {r.dPct}%</div> : null}{(r.remark||"").trim() ? <div className="quo-stock">{"Remark : "+r.remark.trim()}</div> : null}</td>
+                      <td>{idx+1}</td><td>{r.agc}</td><td>{r.desc}{r.supersede ? <div className="quo-supersede">{supLabelQ(r.supKind)} : {r.supersede}</div> : null}{(!quoHideOem && isOemRow(r)) ? <div className="quo-stock">Part OEM</div> : null}{(!quoHideStock && !r.hideStock && stockText(r)) ? <div className="quo-stock">{stockTextQ(r)}</div> : null}{(r.dPct>0 && !r.hideDisc) ? <div className="quo-stock">{tq("Discount","Diskon")} {r.dPct}%</div> : null}{(r.remark||"").trim() ? <div className="quo-stock">{tq("Remark : ","Keterangan : ")+r.remark.trim()}</div> : null}</td>
                       <td style={{textAlign:"right"}}>{r.qtyNum||""}</td>
                       {quoShowList && <td style={{textAlign:"right"}}>{listPriceTxt(r)}</td>}
                       {quoShowList && <td style={{textAlign:"right"}}>{listDiscTxt(r)}</td>}
@@ -6258,19 +6300,17 @@ function MainApp({onDisconnect, binId}){
                 </tbody>
               </table>
               <div className="quo-ais-summary">
-                <div><span>Total Value</span><span>IDR {quoAisView.totalValue.toLocaleString("id-ID")}</span></div>
-                {quoAisView.discAmt>0 && <div><span>{quoAisView.rowDiscSum>0 ? "Disc" : "Disc "+quoAisView.discPct+"%"}</span><span>IDR {Math.round(quoAisView.discAmt).toLocaleString("id-ID")}</span></div>}
+                <div><span>{tq("Total Value","Total Harga")}</span><span>IDR {quoAisView.totalValue.toLocaleString("id-ID")}</span></div>
+                {quoAisView.discAmt>0 && <div><span>{quoAisView.rowDiscSum>0 ? tq("Disc","Diskon") : tq("Disc ","Diskon ")+quoAisView.discPct+"%"}</span><span>IDR {Math.round(quoAisView.discAmt).toLocaleString("id-ID")}</span></div>}
                 {quoPpnExclude
                   ? <div style={{justifyContent:"flex-end",fontStyle:"italic"}}><span>Exclude PPN</span></div>
                   : (quoAisView.ppnPct>0 && <div><span>PPN {quoAisView.ppnPct}%</span><span>IDR {Math.round(quoAisView.ppn).toLocaleString("id-ID")}</span></div>)}
-                <div className="quo-ais-summary-total"><span>Total Value</span><span>IDR {Math.round(quoAisView.total).toLocaleString("id-ID")}</span></div>
+                <div className="quo-ais-summary-total"><span>{tq("Total Value","Total Akhir")}</span><span>IDR {Math.round(quoAisView.total).toLocaleString("id-ID")}</span></div>
               </div>
               <div className="quo-ais-signblock">
                 {!quoHideBank && quoBankShown && <div className="quo-bank">{quoBankShown}</div>}
                 <div className="quo-ais-footer-note">
-                  MOHON TULISKAN NAMA, ALAMAT, NO NPWP BERDASARKAN NPWP PERUSAHAAN SAUDARA PADA PURCHASE ORDER<br/>
-                  PLEASE SPECIFY EXACTLY THE COMPANY NAME, ADDRESS, NPWP NO. IN YOUR PURCHASE ORDER<br/>
-                  ACCORDING TO THE ONES DESIGNATED IN NPWP
+                  {tq("PLEASE SPECIFY EXACTLY THE COMPANY NAME, ADDRESS, NPWP NO. IN YOUR PURCHASE ORDER ACCORDING TO THE ONES DESIGNATED IN NPWP","MOHON TULISKAN NAMA, ALAMAT, NO NPWP BERDASARKAN NPWP PERUSAHAAN SAUDARA PADA PURCHASE ORDER")}
                 </div>
                 <div className="quo-manual-sign-row">
                   <div>PT. BERCA MANDIRI PERKASA</div>
@@ -6289,21 +6329,21 @@ function MainApp({onDisconnect, binId}){
             <div id="quotationPrintArea" className="quo-doc quo-manual">
               {quoSettings.watermark && <img src={BERCA_WATERMARK_B64} alt="" className="quo-watermark" />}
               <img src={BERCA_HEADER_B64} alt="PT. Berca Mandiri Perkasa" className="quo-manual-header-img" />
-              <div className="quo-title" style={{textAlign:"center",margin:"10px 0"}}>QUOTATION</div>
+              <div className="quo-title" style={{textAlign:"center",margin:"10px 0"}}>{tq("QUOTATION","PENAWARAN HARGA")}</div>
               <div className="quo-manual-info">
                 <div>
-                  <div><b>BRANCH</b> : {quoBranch}</div>
+                  <div><b>{tq("BRANCH","CABANG")}</b> : {quoBranch}</div>
                   <div><b>CUSTOMER</b> : {quoCustomerName}</div>
-                  <div><b>ADDRESS</b> : {quoAddress}</div>
-                  <div><b>REMARKS</b> : {quoAttn}</div>
+                  <div><b>{tq("ADDRESS","ALAMAT")}</b> : {quoAddress}</div>
+                  <div><b>{tq("REMARKS","KETERANGAN")}</b> : {quoAttn}</div>
                 </div>
                 <div style={{textAlign:"right"}}>
-                  <div><b>DOCUMENT</b>: {quoDocNo}</div>
+                  <div><b>{tq("DOCUMENT","DOKUMEN")}</b>: {quoDocNo}</div>
                   {quoPrNo.trim() && <div><b>PR</b> : {quoPrNo.trim()}</div>}
-                  <div><b>DOC. DATE</b> : {quoDocDate ? new Date(quoDocDate+"T00:00:00").toLocaleDateString('id-ID',{day:'2-digit',month:'2-digit',year:'numeric'}) : ""}</div>
+                  <div><b>{tq("DOC. DATE","TGL. DOKUMEN")}</b> : {quoDocDate ? new Date(quoDocDate+"T00:00:00").toLocaleDateString('id-ID',{day:'2-digit',month:'2-digit',year:'numeric'}) : ""}</div>
                 </div>
               </div>
-              <div className="quo-manual-merk-row"><b>MERK :</b> {quoMerk} &nbsp;&nbsp;&nbsp; <b>MODEL :</b> {quoModel} &nbsp;&nbsp;&nbsp; <b>SN :</b> {quoSN}</div>
+              <div className="quo-manual-merk-row"><b>{tq("BRAND","MERK")} :</b> {quoMerk} &nbsp;&nbsp;&nbsp; <b>MODEL :</b> {quoModel} &nbsp;&nbsp;&nbsp; <b>SN :</b> {quoSN}</div>
 
               {renderManualSection("SPARE PARTS", quoManualView.spareParts, true)}
               {renderManualSection("CONSUMABLE/COMMODITY", quoManualView.consumable, false)}
@@ -6320,7 +6360,7 @@ function MainApp({onDisconnect, binId}){
                 const grand=secs.reduce((a,x)=>a+x[1].total,0);
                 return (
                   <table className="quo-manual-table">
-                    <thead><tr><th colSpan={2} className="quo-manual-section-head">TOTAL OVERALL QUOTATION VALUE ({(quoPpnExclude || (Number(quoPpnPct)||0)===0)?"EXCLUDE PPN":"INCLUDE PPN"})</th></tr></thead>
+                    <thead><tr><th colSpan={2} className="quo-manual-section-head">{tq("TOTAL OVERALL QUOTATION VALUE","TOTAL KESELURUHAN NILAI PENAWARAN")} ({(quoPpnExclude || (Number(quoPpnPct)||0)===0)?"EXCLUDE PPN":"INCLUDE PPN"})</th></tr></thead>
                     <tbody>
                       {secs.map(x=><tr key={x[0]}><td>{x[0]}</td><td style={{textAlign:"right",width:110}}>{Math.round(x[1].total).toLocaleString("id-ID")}</td></tr>)}
                       <tr className="quo-manual-total-row"><td className="quo-manual-total-lbl quo-manual-grandtotal" style={{textAlign:"center"}}>GRAND TOTAL</td><td className="quo-manual-total-val quo-manual-grandtotal">{Math.round(grand).toLocaleString("id-ID")}</td></tr>
@@ -6331,12 +6371,12 @@ function MainApp({onDisconnect, binId}){
 
               <div className="quo-manual-signblock">
                 {quoScopeOn && quoTermsLines.length>0 && <div style={{fontSize:11,margin:"6px 0 8px 14px",lineHeight:1.5}}>{quoTermsLines.map((l,i)=><div key={i}>{l}</div>)}</div>}
-                {quoSettings.validity && !(quoScopeOn && quoTermsLines.length>0) && <div className="quo-manual-note-italic">{quoSettings.validity}</div>}
-                {quoAnyStock && !quoHideStock && <div className="quo-manual-note-italic">{STOCK_DISCLAIMER}</div>}
+                {quoSettings.validity && !(quoScopeOn && quoTermsLines.length>0) && <div className="quo-manual-note-italic">{(quoSettings.validity.trim()==="Penawaran Berlaku 2 minggu." || quoSettings.validity.trim()==="Quotation valid for 2 weeks.") ? tq("Quotation valid for 2 weeks.","Penawaran Berlaku 2 minggu.") : quoSettings.validity}</div>}
+                {quoAnyStock && !quoHideStock && <div className="quo-manual-note-italic">{tq(STOCK_DISCLAIMER_EN, STOCK_DISCLAIMER)}</div>}
                 {!quoHideBank && quoBankShown && <div className="quo-bank">{quoBankShown}</div>}
                 <div className="quo-manual-sign-row">
                   <div>PT. BERCA MANDIRI PERKASA</div>
-                  <div>DI SETUJUI CUSTOMER</div>
+                  <div>{tq("APPROVED BY CUSTOMER","DI SETUJUI CUSTOMER")}</div>
                 </div>
                 <div className="quo-manual-sign-space">{signerImg && <img src={signerImg} alt="" className="quo-sign-img" />}</div>
                 <div className="quo-manual-sign-name-row">
@@ -6377,7 +6417,7 @@ function MainApp({onDisconnect, binId}){
                 <button className="icon-btn" onClick={()=>copyToClipboard(draftTexts.wa, "Draft WA")}>Copy Draft WA</button>
               </div>
               <textarea readOnly value={draftTexts.wa} rows={10} style={{width:"100%",padding:10,border:"2px solid var(--ink)",fontFamily:"var(--sans)",fontSize:12,background:"var(--paper-raise)"}} onFocus={e=>e.target.select()} />
-              <TplEditor label="WhatsApp penawaran" value={getTpl("waQuo")} defaultValue={DEFAULT_TEMPLATES.waQuo} placeholders="{{SAPA}} {{PIC}} {{CUSTOMER}} {{UNIT_WA}} {{DOCNO}} {{RINGKASAN}} {{GRAND_TOTAL}} {{CATATAN_SUPERSEDE}} {{INFO_STOK}} {{PENANDATANGAN}}" onSave={t=>saveTpl("waQuo",t)} />
+              <TplEditor label="WhatsApp penawaran" value={getTpl(tplKey("waQuo"))} defaultValue={DEFAULT_TEMPLATES[tplKey("waQuo")]} placeholders="{{SAPA}} {{PIC}} {{CUSTOMER}} {{UNIT_WA}} {{DOCNO}} {{RINGKASAN}} {{GRAND_TOTAL}} {{CATATAN_SUPERSEDE}} {{INFO_STOK}} {{PENANDATANGAN}}" onSave={t=>saveTpl(tplKey("waQuo"),t)} />
             </div>
 
             <div style={{marginBottom:16}}>
@@ -6402,8 +6442,8 @@ function MainApp({onDisconnect, binId}){
               </div>
               <div style={{fontFamily:"var(--sans)",fontSize:11.5,fontWeight:700,marginBottom:4}}>Subject: {draftTexts.emailSubject}</div>
               <textarea readOnly value={draftTexts.emailBody} rows={12} style={{width:"100%",padding:10,border:"2px solid var(--ink)",fontFamily:"var(--sans)",fontSize:12,background:"var(--paper-raise)"}} onFocus={e=>e.target.select()} />
-              <TplEditor label="subjek email penawaran" rows={2} value={getTpl("emailQuoSubject")} defaultValue={DEFAULT_TEMPLATES.emailQuoSubject} placeholders="{{DOCNO}} {{UNIT_LABEL}} {{CUSTOMER}}" onSave={t=>saveTpl("emailQuoSubject",t)} />
-              <TplEditor label="isi email penawaran" value={getTpl("emailQuo")} defaultValue={DEFAULT_TEMPLATES.emailQuo} placeholders="{{PIC_FORMAL}} {{PIC}} {{CUSTOMER}} {{UNIT_EMAIL}} {{DOCNO}} {{TANGGAL}} {{TOTAL}} {{CATATAN_SUPERSEDE}} {{INFO_STOK}} {{PENANDATANGAN}}" onSave={t=>saveTpl("emailQuo",t)} />
+              <TplEditor label="subjek email penawaran" rows={2} value={getTpl(tplKey("emailQuoSubject"))} defaultValue={DEFAULT_TEMPLATES[tplKey("emailQuoSubject")]} placeholders="{{DOCNO}} {{UNIT_LABEL}} {{CUSTOMER}}" onSave={t=>saveTpl(tplKey("emailQuoSubject"),t)} />
+              <TplEditor label="isi email penawaran" value={getTpl(tplKey("emailQuo"))} defaultValue={DEFAULT_TEMPLATES[tplKey("emailQuo")]} placeholders="{{PIC_FORMAL}} {{PIC}} {{CUSTOMER}} {{UNIT_EMAIL}} {{DOCNO}} {{TANGGAL}} {{TOTAL}} {{CATATAN_SUPERSEDE}} {{INFO_STOK}} {{PENANDATANGAN}}" onSave={t=>saveTpl(tplKey("emailQuo"),t)} />
             </div>
             </Panel>
           </div>
