@@ -4510,6 +4510,61 @@ function MainApp({onDisconnect, binId}){
     return { wa, emailSubject, emailBody };
   },[quoFormat, quoAisCalc, quoManualCalc, quoAttn, quoCustomerName, quoMerk, quoModel, quoSN, quoDocNo, quoDocDate, signerName, quoPpnPct, quoPpnExclude, draftTpl]);
 
+  // ===== Rincian harga list vs net (pelengkap penawaran, untuk approval manajemen customer) =====
+  const listVsNetText = useMemo(()=>{
+    const isAis = quoFormat==="ais";
+    const ppnPct = isAis ? (Number(quoAisCalc.ppnPct)||0) : (quoPpnExclude ? 0 : (Number(quoPpnPct)||0));
+    // satu bagian = kumpulan baris + diskon global bagian itu (diskon global dipakai hanya bila tidak ada diskon per baris)
+    const parts = isAis
+      ? [{rows: quoAisCalc.rows, g: Number(quoDiscPct)||0}]
+      : [{rows: quoManualCalc.spareParts.rows, g: Number(quoManualDiscPct)||0},
+         {rows: quoManualCalc.consumable.rows, g: 0},
+         {rows: quoManualCalc.service.rows, g: 0}];
+    const items = [];
+    parts.forEach(sec=>{
+      const anyRow = sec.rows.some(r=>r.dPct>0);
+      sec.rows.forEach(r=>{
+        const list = Number(r.unitPrice)||0;
+        if(!String(r.desc||"").trim() || list<=0) return;
+        const qty = Number(r.qty)||0;
+        const dp = r.dPct>0 ? r.dPct : (anyRow ? 0 : Math.min(100,Math.max(0,sec.g)));
+        const net = Math.round(list*(1-dp/100));
+        const segs = String(r.desc).split(",").map(x=>x.trim());
+        const name = (segs.slice(1).join(" ").trim() || segs[0]);
+        items.push({name, qty, list, net, dp});
+      });
+    });
+    if(!items.length) return "";
+    const lines = items.map((it,i)=>{
+      const per = it.qty>1 ? " per pcs" : "";
+      const body = it.dp>0
+        ? numID(it.list)+" -> "+numID(it.net)+per+" (disc "+(Math.round(it.dp*100)/100)+"%)"
+        : numID(it.list)+per+" (tanpa diskon)";
+      return (i+1)+". "+it.name+" x"+it.qty+" : "+body;
+    });
+    const totalList = items.reduce((t,it)=>t+it.qty*it.list,0);
+    const totalNet = items.reduce((t,it)=>t+it.qty*it.net,0);
+    const ppn = Math.round(totalNet*ppnPct/100);
+    const docNo = quoDocNo ? " "+quoDocNo : "";
+    const out = [];
+    out.push("Berikut rincian harga per item untuk penawaran"+docNo+" (belum PPN), supaya selisih diskonnya terlihat:");
+    out.push("");
+    out.push(...lines);
+    out.push("");
+    out.push("Total sebelum diskon : "+numID(totalList));
+    out.push("Potongan diskon : "+numID(totalList-totalNet));
+    out.push("Total setelah diskon : "+numID(totalNet));
+    if(ppnPct>0){
+      out.push("PPN "+ppnPct+"% : "+numID(ppn));
+      out.push("Grand Total : "+numID(totalNet+ppn));
+    } else if(quoPpnExclude){
+      out.push("(Harga exclude PPN)");
+    }
+    out.push("");
+    out.push("Penawaran yang resmi tetap dokumen yang sudah dikirim, rincian ini sebagai pelengkap.");
+    return out.join("\n");
+  },[quoFormat, quoAisCalc, quoManualCalc, quoDiscPct, quoManualDiscPct, quoPpnPct, quoPpnExclude, quoDocNo]);
+
   // ===== Draft email ke Mas Alif: revisi diskon / unit price di AIS =====
   const [alifModeSel,setAlifModeSel] = useState("auto"); // auto | disc | price
   const [alifDiscOv,setAlifDiscOv] = useState("");
@@ -6312,6 +6367,21 @@ function MainApp({onDisconnect, binId}){
               </div>
               <textarea readOnly value={draftTexts.wa} rows={10} style={{width:"100%",padding:10,border:"2px solid var(--ink)",fontFamily:"var(--sans)",fontSize:12,background:"var(--paper-raise)"}} onFocus={e=>e.target.select()} />
               <TplEditor label="WhatsApp penawaran" value={getTpl("waQuo")} defaultValue={DEFAULT_TEMPLATES.waQuo} placeholders="{{SAPA}} {{PIC}} {{CUSTOMER}} {{UNIT_WA}} {{DOCNO}} {{RINGKASAN}} {{GRAND_TOTAL}} {{CATATAN_SUPERSEDE}} {{INFO_STOK}} {{PENANDATANGAN}}" onSave={t=>saveTpl("waQuo",t)} />
+            </div>
+
+            <div style={{marginBottom:16}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
+                <label style={{fontFamily:"var(--sans)",fontWeight:700,fontSize:11,textTransform:"uppercase",letterSpacing:0.5,color:"var(--muted)"}}>Rincian Harga List vs Net</label>
+                <button className="icon-btn" disabled={!listVsNetText} onClick={()=>copyToClipboard(listVsNetText, "Rincian list vs net")}>Salin rincian list vs net</button>
+              </div>
+              {listVsNetText ? (
+                <>
+                  <textarea readOnly value={listVsNetText} rows={12} style={{width:"100%",padding:10,border:"2px solid var(--ink)",fontFamily:"var(--sans)",fontSize:12,background:"var(--paper-raise)"}} onFocus={e=>e.target.select()} />
+                  <div style={{fontFamily:"var(--sans)",fontSize:11,color:"var(--muted)",marginTop:4}}>Pelengkap penawaran, tidak mengubah PDF customer. Harga net dibulatkan per item, jadi bila memakai diskon global total bisa selisih beberapa rupiah dari AIS.</div>
+                </>
+              ) : (
+                <div style={{fontFamily:"var(--sans)",fontSize:12,color:"var(--muted)"}}>Isi part dan harga dulu untuk menampilkan rincian.</div>
+              )}
             </div>
 
             <div>
