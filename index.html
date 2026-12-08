@@ -2232,6 +2232,7 @@ function MainApp({onDisconnect, binId}){
   const [quoHideStock,setQuoHideStock] = useState(true); // lokasi stock + disclaimer stock
   const [quoHideOem,setQuoHideOem] = useState(true);     // tanda OEM (AGC 20)
   const [quoHideBank,setQuoHideBank] = useState(true);   // nomor rekening di penawaran (tertutup = tidak tampil di preview/PDF)
+  const [quoShowList,setQuoShowList] = useState(false);  // true = tabel preview/PDF menampilkan kolom Harga List, Disc, Harga Net per part (default tertutup)
   const [quoBankText,setQuoBankText] = useState("");     // teks rekening khusus penawaran ini; kosong = pakai default dari Pengaturan penawaran
   const [quoPpnExclude,setQuoPpnExclude] = useState(false); // true = customer minta PPN tidak ditampilkan, ditulis "Exclude PPN"
   // AIS format: satu tabel line item
@@ -3416,21 +3417,24 @@ function MainApp({onDisconnect, binId}){
   const foldNet = (calc, globalPct, ppnPct)=>{
     const anyRow = calc.rows.some(r=>r.dPct>0);
     const g = anyRow ? 0 : Math.min(100,Math.max(0,Number(globalPct)||0));
-    const rows = calc.rows.map(r=>{ const dp = r.dPct>0 ? r.dPct : g; const pr = Math.round((Number(r.unitPrice)||0)*(1-dp/100)); return {...r, priceNum:pr, ext:r.qtyNum*pr, dPct:0}; });
+    const rows = calc.rows.map(r=>{ const dp = r.dPct>0 ? r.dPct : g; const pr = Math.round((Number(r.unitPrice)||0)*(1-dp/100)); return {...r, priceNum:pr, ext:r.qtyNum*pr, dPct:0, effPct:dp}; });
     const totalValue = rows.reduce((t,r)=>t+r.ext,0);
     const ppn = totalValue*((Number(ppnPct)||0)/100);
     return {...calc, rows, totalValue, discPct:0, rowDiscSum:0, discAmt:0, ppn, total:totalValue+ppn};
   };
-  const quoAisView = useMemo(()=> quoHideDisc ? foldNet(quoAisCalc, quoDiscPct, quoAisCalc.ppnPct) : quoAisCalc, [quoHideDisc, quoAisCalc, quoDiscPct]);
+  const quoAisView = useMemo(()=> (quoHideDisc || quoShowList) ? foldNet(quoAisCalc, quoDiscPct, quoAisCalc.ppnPct) : quoAisCalc, [quoHideDisc, quoShowList, quoAisCalc, quoDiscPct]);
   const quoManualView = useMemo(()=>{
-    if(!quoHideDisc) return quoManualCalc;
+    if(!quoHideDisc && !quoShowList) return quoManualCalc;
     const pp = quoPpnExclude ? 0 : (Number(quoPpnPct)||0);
     return {
       spareParts: foldNet(quoManualCalc.spareParts, quoManualDiscPct, pp),
       consumable: foldNet(quoManualCalc.consumable, 0, pp),
       service: foldNet(quoManualCalc.service, 0, pp)
     };
-  },[quoHideDisc, quoManualCalc, quoManualDiscPct, quoPpnPct, quoPpnExclude]);
+  },[quoHideDisc, quoShowList, quoManualCalc, quoManualDiscPct, quoPpnPct, quoPpnExclude]);
+  // Kolom Harga List / Disc per part (hanya dipakai saat quoShowList; part yang diskonnya disembunyikan per baris dikosongkan)
+  const listPriceTxt = r=> (r.hideDisc || !(Number(r.unitPrice)>0)) ? "" : Number(r.unitPrice).toLocaleString("id-ID");
+  const listDiscTxt = r=> r.hideDisc ? "" : ((r.effPct>0) ? (Math.round(r.effPct*100)/100)+"%" : "-");
 
   // Scope kerja otomatis dari Spare Parts + Consumable
   const quoScopeAutoText = useMemo(()=>{
@@ -3774,7 +3778,7 @@ function MainApp({onDisconnect, binId}){
     format: quoFormat, branch: quoBranch, docNo: quoDocNo.trim(), docDate: quoDocDate,
     customerName: UC(quoCustomerName.trim()), address: quoAddress.trim(), phone: quoPhone.trim(),
     attn: quoAttn.trim(), model: quoModel.trim(), sn: quoSN.trim(), merk: quoMerk.trim(),
-    custPoNo: quoCustPoNo.trim(), prNo: quoPrNo.trim(), aisRev: quoAisRev || undefined, discPct: quoDiscPct, baseDiscPct: quoBaseDisc, manualDiscPct: quoManualDiscPct, ppnPct: quoPpnPct, ppnExclude: quoPpnExclude, hideDisc: quoHideDisc, hideStock: quoHideStock, hideOem: quoHideOem, hideBank: quoHideBank, bankText: quoBankText.trim(),
+    custPoNo: quoCustPoNo.trim(), prNo: quoPrNo.trim(), aisRev: quoAisRev || undefined, discPct: quoDiscPct, baseDiscPct: quoBaseDisc, manualDiscPct: quoManualDiscPct, ppnPct: quoPpnPct, ppnExclude: quoPpnExclude, hideDisc: quoHideDisc, hideStock: quoHideStock, hideOem: quoHideOem, hideBank: quoHideBank, showList: quoShowList, bankText: quoBankText.trim(),
     aisRows: quoAisRows, spareParts: quoSpareParts, consumable: quoConsumable, service: quoService,
     scopeOn: quoScopeOn, scopeAuto: quoScopeAuto, scopeText: quoScopeAuto?quoScopeAutoText:quoScopeText, scopeTitle: quoScopeTitle, termsAuto: quoTermsAuto, termsText: quoTermsAuto?quoTermsAutoText:quoTermsText,
     signerId: signers.activeId || null,
@@ -3856,7 +3860,7 @@ function MainApp({onDisconnect, binId}){
     setQuoFormat(q.format); setQuoBranch(q.branch||"02-CILEGON"); setQuoDocNo(q.docNo||""); setQuoDocDate(q.docDate||localISO());
     setQuoCustomerName(UC(q.customerName||"")); setQuoAddress(q.address||""); setQuoPhone(q.phone||"");
     setQuoAttn(q.attn||""); setQuoModel(q.model||""); setQuoSN(q.sn||""); setQuoMerk(q.merk||"");
-    setQuoCustPoNo(q.custPoNo||"BY VISIT"); setQuoPrNo(q.prNo||""); setQuoAisRev(q.aisRev||null); setQuoDiscPct(q.discPct||"0"); setQuoBaseDisc(q.baseDiscPct||""); setQuoManualDiscPct(q.manualDiscPct||"0"); setQuoPpnPct(q.ppnPct!=null?q.ppnPct:"11"); setQuoPpnExclude(!!q.ppnExclude); setQuoHideDisc((q.hideDisc!==undefined ? q.hideDisc : q.hideInternal)!==false); setQuoHideStock((q.hideStock!==undefined ? q.hideStock : q.hideInternal)!==false); setQuoHideOem(q.hideOem!==false); setQuoHideBank(q.hideBank!==false); setQuoBankText(q.bankText||"");
+    setQuoCustPoNo(q.custPoNo||"BY VISIT"); setQuoPrNo(q.prNo||""); setQuoAisRev(q.aisRev||null); setQuoDiscPct(q.discPct||"0"); setQuoBaseDisc(q.baseDiscPct||""); setQuoManualDiscPct(q.manualDiscPct||"0"); setQuoPpnPct(q.ppnPct!=null?q.ppnPct:"11"); setQuoPpnExclude(!!q.ppnExclude); setQuoHideDisc((q.hideDisc!==undefined ? q.hideDisc : q.hideInternal)!==false); setQuoHideStock((q.hideStock!==undefined ? q.hideStock : q.hideInternal)!==false); setQuoHideOem(q.hideOem!==false); setQuoHideBank(q.hideBank!==false); setQuoShowList(!!q.showList); setQuoBankText(q.bankText||"");
     setQuoScopeOn(!!q.scopeOn); setQuoScopeAuto(q.scopeAuto!==false); setQuoScopeText(q.scopeText||""); setQuoScopeTitle(q.scopeTitle||"SCOPE PEKERJAAN / SERVICE"); setQuoTermsAuto(q.termsAuto!==false); setQuoTermsText(q.termsText||"");
     setQuoAisRows(q.aisRows && q.aisRows.length ? q.aisRows : [{agc:"24", desc:"", qty:"", unitPrice:""}]);
     setQuoSpareParts(q.spareParts && q.spareParts.length ? q.spareParts : [{desc:"", qty:"", unitPrice:"", remark:""}]);
@@ -3963,7 +3967,7 @@ function MainApp({onDisconnect, binId}){
     setQuoEditingId(null);
     setQuoDocNo(""); setQuoCustomerId(""); setQuoCustomerName(""); setQuoAddress(""); setQuoPhone("");
     setQuoAttn(""); setQuoMerk(""); setQuoModel(""); setQuoSN(""); setQuoCustPoNo("BY VISIT"); setQuoPrNo("");
-    setQuoAisRev(null); setQuoDiscPct("0"); setQuoBaseDisc(""); setQuoManualDiscPct("0"); setQuoPpnPct(ppnDefault); setQuoPpnExclude(false); setQuoHideDisc(true); setQuoHideStock(true); setQuoHideOem(true); setQuoHideBank(true); setQuoBankText("");
+    setQuoAisRev(null); setQuoDiscPct("0"); setQuoBaseDisc(""); setQuoManualDiscPct("0"); setQuoPpnPct(ppnDefault); setQuoPpnExclude(false); setQuoHideDisc(true); setQuoHideStock(true); setQuoHideOem(true); setQuoHideBank(true); setQuoShowList(false); setQuoBankText("");
     setQuoScopeAuto(true); setQuoScopeText(""); setQuoScopeTitle("SCOPE PEKERJAAN / SERVICE"); setQuoTermsAuto(true); setQuoTermsText("");
     setQuoAisRows([{agc:"24", desc:"", qty:"", unitPrice:""}]);
     setQuoSpareParts([{desc:"", qty:"", unitPrice:"", remark:""}]);
@@ -4681,14 +4685,15 @@ function MainApp({onDisconnect, binId}){
   const renderManualSection = (title, calc, hasDisc)=>{
     const shownRows = calc.rows.filter(r=>String(r.desc||"").trim() || r.ext>0);
     if(!shownRows.length) return null;
+    const nc = quoShowList ? 2 : 0;
     return (
     <table className="quo-manual-table" key={title}>
       <thead>
-        <tr><th colSpan={6} className="quo-manual-section-head">{title}</th></tr>
+        <tr><th colSpan={6+nc} className="quo-manual-section-head">{title}</th></tr>
         <tr>
           <th style={{width:26}}>No</th>
           <th>Desc</th>
-          <th style={{width:40}}>QTY</th><th style={{width:85}}>Unit Price</th><th style={{width:85}}>Ext Price</th><th style={{width:70}}>Remark</th>
+          <th style={{width:40}}>QTY</th>{quoShowList && <th style={{width:78}}>Harga List</th>}{quoShowList && <th style={{width:46}}>Disc</th>}<th style={{width:85}}>{quoShowList ? "Harga Net" : "Unit Price"}</th><th style={{width:85}}>Ext Price</th><th style={{width:70}}>Remark</th>
         </tr>
       </thead>
       <tbody>
@@ -4697,21 +4702,23 @@ function MainApp({onDisconnect, binId}){
             <td>{idx+1}</td>
             <td>{r.desc}{r.supersede ? <div className="quo-supersede">{supLabel(r.supKind)} : {r.supersede}</div> : null}{(!quoHideOem && isOemRow(r)) ? <div className="quo-stock">Part OEM</div> : null}{(!quoHideStock && !r.hideStock && stockText(r)) ? <div className="quo-stock">{stockText(r)}</div> : null}</td>
             <td style={{textAlign:"right"}}>{r.qtyNum||""}</td>
+            {quoShowList && <td style={{textAlign:"right"}}>{listPriceTxt(r)}</td>}
+            {quoShowList && <td style={{textAlign:"right"}}>{listDiscTxt(r)}</td>}
             <td style={{textAlign:"right"}}>{r.priceNum?r.priceNum.toLocaleString("id-ID"):""}</td>
             <td style={{textAlign:"right"}}>{r.ext?r.ext.toLocaleString("id-ID"):""}</td>
             <td>{r.remark}{(r.dPct>0 && !r.hideDisc) ? <div style={{fontWeight:700}}>Diskon {r.dPct}%</div> : null}</td>
           </tr>
         ))}
-        <tr className="quo-manual-total-row"><td colSpan={3}></td><td className="quo-manual-total-lbl">TOTAL VALUE</td><td className="quo-manual-total-val">{calc.totalValue.toLocaleString("id-ID")}</td><td></td></tr>
+        <tr className="quo-manual-total-row"><td colSpan={3+nc}></td><td className="quo-manual-total-lbl">TOTAL VALUE</td><td className="quo-manual-total-val">{calc.totalValue.toLocaleString("id-ID")}</td><td></td></tr>
         {calc.discAmt>0 && (
-          <tr className="quo-manual-total-row"><td colSpan={3}></td><td className="quo-manual-total-lbl">{(hasDisc && (Number(quoManualDiscPct)||0)>0 && !calc.rows.some(r=>r.dPct>0)) ? ("DISC."+quoManualDiscPct+"%") : "DISC."}</td><td className="quo-manual-total-val">{calc.discAmt.toLocaleString("id-ID")}</td><td></td></tr>
+          <tr className="quo-manual-total-row"><td colSpan={3+nc}></td><td className="quo-manual-total-lbl">{(hasDisc && (Number(quoManualDiscPct)||0)>0 && !calc.rows.some(r=>r.dPct>0)) ? ("DISC."+quoManualDiscPct+"%") : "DISC."}</td><td className="quo-manual-total-val">{calc.discAmt.toLocaleString("id-ID")}</td><td></td></tr>
         )}
         {quoPpnExclude ? (
-          calc.totalValue>0 && <tr className="quo-manual-total-row"><td colSpan={4}></td><td style={{textAlign:"right",fontStyle:"italic"}}>Exclude PPN</td><td></td></tr>
+          calc.totalValue>0 && <tr className="quo-manual-total-row"><td colSpan={4+nc}></td><td style={{textAlign:"right",fontStyle:"italic"}}>Exclude PPN</td><td></td></tr>
         ) : (
-          (Number(quoPpnPct)||0)>0 && calc.ppn>0 && <tr className="quo-manual-total-row"><td colSpan={3}></td><td className="quo-manual-total-lbl">PPN {quoPpnPct}%</td><td className="quo-manual-total-val">{Math.round(calc.ppn).toLocaleString("id-ID")}</td><td></td></tr>
+          (Number(quoPpnPct)||0)>0 && calc.ppn>0 && <tr className="quo-manual-total-row"><td colSpan={3+nc}></td><td className="quo-manual-total-lbl">PPN {quoPpnPct}%</td><td className="quo-manual-total-val">{Math.round(calc.ppn).toLocaleString("id-ID")}</td><td></td></tr>
         )}
-        <tr className="quo-manual-total-row"><td colSpan={3}></td><td className="quo-manual-total-lbl quo-manual-grandtotal">TOTAL</td><td className="quo-manual-total-val quo-manual-grandtotal">{Math.round(calc.total).toLocaleString("id-ID")}</td><td></td></tr>
+        <tr className="quo-manual-total-row"><td colSpan={3+nc}></td><td className="quo-manual-total-lbl quo-manual-grandtotal">TOTAL</td><td className="quo-manual-total-val quo-manual-grandtotal">{Math.round(calc.total).toLocaleString("id-ID")}</td><td></td></tr>
       </tbody>
     </table>
     );
@@ -5841,8 +5848,10 @@ function MainApp({onDisconnect, binId}){
             <button type="button" className="icon-btn" style={{fontWeight:700}} onClick={()=>setQuoHideStock(v=>!v)}>Lokasi stock: {quoHideStock ? "Tertutup" : "Terbuka"}</button>
             <button type="button" className="icon-btn" style={{fontWeight:700}} onClick={()=>setQuoHideOem(v=>!v)}>Tanda OEM: {quoHideOem ? "Tertutup" : "Terbuka"}</button>
             <button type="button" className="icon-btn" style={{fontWeight:700}} onClick={()=>setQuoHideBank(v=>!v)}>No. rekening: {quoHideBank ? "Tertutup" : "Terbuka"}</button>
+            <button type="button" className="icon-btn" style={{fontWeight:700}} onClick={()=>setQuoShowList(v=>!v)}>Harga sebelum diskon: {quoShowList ? "Terbuka" : "Tertutup"}</button>
             <label style={{fontSize:12,display:"flex",gap:5,alignItems:"center",cursor:"pointer"}}><input type="checkbox" checked={quoAutoTrack} onChange={e=>setQuoAutoTrack(e.target.checked)} />Part indent / stock cabang otomatis masuk Tracking Part saat disimpan</label>
             <span className="price-hint" style={{margin:0}}>{"Diskon: "+(quoHideDisc ? "tertutup (Unit Price di preview/PDF = harga net, baris DISC tidak tampil)" : "terbuka (diskon per part dan baris DISC tampil)")+". Stock: "+(quoHideStock ? "tertutup" : "terbuka (lokasi stock tampil)")+". OEM: "+(quoHideOem ? "tertutup" : "terbuka (tulisan Part OEM tampil)")+". Info diskon, stock, dan OEM tetap terlihat di form ini. No. rekening: "+(quoHideBank ? "tertutup" : (quoBankShown ? "terbuka (tampil di bawah tabel)" : "terbuka"))+"."}</span>
+            {quoShowList && <span className="price-hint" style={{margin:0,fontWeight:700}}>Harga sebelum diskon terbuka: tabel preview/PDF menampilkan kolom Harga List, Disc, dan Harga Net per part (mengalahkan tombol Diskon per part di atas). Part yang diskonnya disembunyikan per baris dikosongkan kolom list dan disc-nya.</span>}
             <textarea rows={2} value={quoBankText} onChange={e=>setQuoBankText(e.target.value)} placeholder={"Rekening khusus penawaran ini (kosongkan = pakai default):\n"+((quoSettings.bank||"").trim() || DEFAULT_BANK_TEXT)} style={{flex:"1 1 100%",fontFamily:"inherit",fontSize:12}} />
           </div>
           <details className="no-print" style={{marginBottom:18}}>
@@ -6234,12 +6243,14 @@ function MainApp({onDisconnect, binId}){
                 {quoAnyStock && !quoHideStock && <React.Fragment><br/>&nbsp;&nbsp;&nbsp;STOCK : KETERSEDIAAN STOCK DAPAT BERUBAH SEWAKTU-WAKTU</React.Fragment>}
               </div>
               <table className="quo-ais-table">
-                <thead><tr><th>NO.</th><th>AGC</th><th>PART NUMBER / DESCRIPTION</th><th>QTY</th><th>UNIT PRICE</th><th>EXT.PRICE</th></tr></thead>
+                <thead><tr><th>NO.</th><th>AGC</th><th>PART NUMBER / DESCRIPTION</th><th>QTY</th>{quoShowList && <th>HARGA LIST</th>}{quoShowList && <th>DISC</th>}<th>{quoShowList ? "HARGA NET" : "UNIT PRICE"}</th><th>EXT.PRICE</th></tr></thead>
                 <tbody>
                   {quoAisView.rows.map((r,idx)=>(
                     <tr key={idx}>
                       <td>{idx+1}</td><td>{r.agc}</td><td>{r.desc}{r.supersede ? <div className="quo-supersede">{supLabel(r.supKind)} : {r.supersede}</div> : null}{(!quoHideOem && isOemRow(r)) ? <div className="quo-stock">Part OEM</div> : null}{(!quoHideStock && !r.hideStock && stockText(r)) ? <div className="quo-stock">{stockText(r)}</div> : null}{(r.dPct>0 && !r.hideDisc) ? <div className="quo-stock">Diskon {r.dPct}%</div> : null}{(r.remark||"").trim() ? <div className="quo-stock">{"Remark : "+r.remark.trim()}</div> : null}</td>
                       <td style={{textAlign:"right"}}>{r.qtyNum||""}</td>
+                      {quoShowList && <td style={{textAlign:"right"}}>{listPriceTxt(r)}</td>}
+                      {quoShowList && <td style={{textAlign:"right"}}>{listDiscTxt(r)}</td>}
                       <td style={{textAlign:"right"}}>{r.priceNum?r.priceNum.toLocaleString("id-ID"):""}</td>
                       <td style={{textAlign:"right"}}>{r.ext?("IDR "+r.ext.toLocaleString("id-ID")):""}</td>
                     </tr>
