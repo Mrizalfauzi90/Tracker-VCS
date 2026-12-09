@@ -2241,9 +2241,10 @@ function MainApp({onDisconnect, binId}){
   const [quoHideOem,setQuoHideOem] = useState(true);     // tanda OEM (AGC 20)
   const [quoHideBank,setQuoHideBank] = useState(true);   // nomor rekening di penawaran (tertutup = tidak tampil di preview/PDF)
   const [quoLang,setQuoLang] = useState("en");             // bahasa teks otomatis di preview/PDF + draft WA/email penawaran: "en" | "id"
+  const [quoDraftLang,setQuoDraftLang] = useState("en");  // bahasa draft WA/email: bisa diatur sendiri di panel Draft Pesan
   const isId = quoLang==="id";
   const tq = (en,id)=> isId ? id : en;
-  const tplKey = k=> isId ? k : k+"En";
+  const tplKey = k=> quoDraftLang==="id" ? k : k+"En";
   const supLabelQ = k=> isId ? supLabel(k) : supLabelEn(k);
   const stockTextQ = r=> isId ? stockText(r) : stockTextEn(r);
   const [quoShowList,setQuoShowList] = useState(false);  // true = tabel preview/PDF menampilkan kolom Harga List, Disc, Harga Net per part (default tertutup)
@@ -3792,7 +3793,7 @@ function MainApp({onDisconnect, binId}){
     format: quoFormat, branch: quoBranch, docNo: quoDocNo.trim(), docDate: quoDocDate,
     customerName: UC(quoCustomerName.trim()), address: quoAddress.trim(), phone: quoPhone.trim(),
     attn: quoAttn.trim(), model: quoModel.trim(), sn: quoSN.trim(), merk: quoMerk.trim(),
-    custPoNo: quoCustPoNo.trim(), prNo: quoPrNo.trim(), aisRev: quoAisRev || undefined, discPct: quoDiscPct, baseDiscPct: quoBaseDisc, manualDiscPct: quoManualDiscPct, ppnPct: quoPpnPct, ppnExclude: quoPpnExclude, hideDisc: quoHideDisc, hideStock: quoHideStock, hideOem: quoHideOem, hideBank: quoHideBank, showList: quoShowList, lang: quoLang, bankText: quoBankText.trim(),
+    custPoNo: quoCustPoNo.trim(), prNo: quoPrNo.trim(), aisRev: quoAisRev || undefined, discPct: quoDiscPct, baseDiscPct: quoBaseDisc, manualDiscPct: quoManualDiscPct, ppnPct: quoPpnPct, ppnExclude: quoPpnExclude, hideDisc: quoHideDisc, hideStock: quoHideStock, hideOem: quoHideOem, hideBank: quoHideBank, showList: quoShowList, lang: quoLang, draftLang: quoDraftLang, bankText: quoBankText.trim(),
     aisRows: quoAisRows, spareParts: quoSpareParts, consumable: quoConsumable, service: quoService,
     scopeOn: quoScopeOn, scopeAuto: quoScopeAuto, scopeText: quoScopeAuto?quoScopeAutoText:quoScopeText, scopeTitle: quoScopeTitle, termsAuto: quoTermsAuto, termsText: quoTermsAuto?quoTermsAutoText:quoTermsText,
     signerId: signers.activeId || null,
@@ -3874,7 +3875,7 @@ function MainApp({onDisconnect, binId}){
     setQuoFormat(q.format); setQuoBranch(q.branch||"02-CILEGON"); setQuoDocNo(q.docNo||""); setQuoDocDate(q.docDate||localISO());
     setQuoCustomerName(UC(q.customerName||"")); setQuoAddress(q.address||""); setQuoPhone(q.phone||"");
     setQuoAttn(q.attn||""); setQuoModel(q.model||""); setQuoSN(q.sn||""); setQuoMerk(q.merk||"");
-    setQuoCustPoNo(q.custPoNo||"BY VISIT"); setQuoPrNo(q.prNo||""); setQuoAisRev(q.aisRev||null); setQuoDiscPct(q.discPct||"0"); setQuoBaseDisc(q.baseDiscPct||""); setQuoManualDiscPct(q.manualDiscPct||"0"); setQuoPpnPct(q.ppnPct!=null?q.ppnPct:"11"); setQuoPpnExclude(!!q.ppnExclude); setQuoHideDisc((q.hideDisc!==undefined ? q.hideDisc : q.hideInternal)!==false); setQuoHideStock((q.hideStock!==undefined ? q.hideStock : q.hideInternal)!==false); setQuoHideOem(q.hideOem!==false); setQuoHideBank(q.hideBank!==false); setQuoShowList(!!q.showList); setQuoLang(q.lang==="id" ? "id" : "en"); setQuoBankText(q.bankText||"");
+    setQuoCustPoNo(q.custPoNo||"BY VISIT"); setQuoPrNo(q.prNo||""); setQuoAisRev(q.aisRev||null); setQuoDiscPct(q.discPct||"0"); setQuoBaseDisc(q.baseDiscPct||""); setQuoManualDiscPct(q.manualDiscPct||"0"); setQuoPpnPct(q.ppnPct!=null?q.ppnPct:"11"); setQuoPpnExclude(!!q.ppnExclude); setQuoHideDisc((q.hideDisc!==undefined ? q.hideDisc : q.hideInternal)!==false); setQuoHideStock((q.hideStock!==undefined ? q.hideStock : q.hideInternal)!==false); setQuoHideOem(q.hideOem!==false); setQuoHideBank(q.hideBank!==false); setQuoShowList(!!q.showList); setQuoLang(q.lang==="id" ? "id" : "en"); setQuoDraftLang(q.draftLang==="id" ? "id" : (q.draftLang==="en" ? "en" : (q.lang==="id" ? "id" : "en"))); setQuoBankText(q.bankText||"");
     setQuoScopeOn(!!q.scopeOn); setQuoScopeAuto(q.scopeAuto!==false); setQuoScopeText(q.scopeText||""); setQuoScopeTitle(q.scopeTitle||"SCOPE PEKERJAAN / SERVICE"); setQuoTermsAuto(q.termsAuto!==false); setQuoTermsText(q.termsText||"");
     setQuoAisRows(q.aisRows && q.aisRows.length ? q.aisRows : [{agc:"24", desc:"", qty:"", unitPrice:""}]);
     setQuoSpareParts(q.spareParts && q.spareParts.length ? q.spareParts : [{desc:"", qty:"", unitPrice:"", remark:""}]);
@@ -3981,7 +3982,7 @@ function MainApp({onDisconnect, binId}){
     setQuoEditingId(null);
     setQuoDocNo(""); setQuoCustomerId(""); setQuoCustomerName(""); setQuoAddress(""); setQuoPhone("");
     setQuoAttn(""); setQuoMerk(""); setQuoModel(""); setQuoSN(""); setQuoCustPoNo("BY VISIT"); setQuoPrNo("");
-    setQuoAisRev(null); setQuoDiscPct("0"); setQuoBaseDisc(""); setQuoManualDiscPct("0"); setQuoPpnPct(ppnDefault); setQuoPpnExclude(false); setQuoHideDisc(true); setQuoHideStock(true); setQuoHideOem(true); setQuoHideBank(true); setQuoShowList(false); setQuoLang("en"); setQuoBankText("");
+    setQuoAisRev(null); setQuoDiscPct("0"); setQuoBaseDisc(""); setQuoManualDiscPct("0"); setQuoPpnPct(ppnDefault); setQuoPpnExclude(false); setQuoHideDisc(true); setQuoHideStock(true); setQuoHideOem(true); setQuoHideBank(true); setQuoShowList(false); setQuoLang("en"); setQuoDraftLang("en"); setQuoBankText("");
     setQuoScopeAuto(true); setQuoScopeText(""); setQuoScopeTitle("SCOPE PEKERJAAN / SERVICE"); setQuoTermsAuto(true); setQuoTermsText("");
     setQuoAisRows([{agc:"24", desc:"", qty:"", unitPrice:""}]);
     setQuoSpareParts([{desc:"", qty:"", unitPrice:"", remark:""}]);
@@ -4478,7 +4479,7 @@ function MainApp({onDisconnect, binId}){
     );
   };
   const draftTexts = useMemo(()=>{
-    const en = quoLang!=="id";
+    const en = quoDraftLang!=="id";
     const totalAll = quoFormat==="ais"
       ? Math.round(quoAisCalc.total)
       : Math.round(quoManualCalc.spareParts.total + quoManualCalc.consumable.total + quoManualCalc.service.total);
@@ -4551,7 +4552,7 @@ function MainApp({onDisconnect, binId}){
     const emailBody = fillTpl(getTpl(tplKey("emailQuo")), {...vars, CATATAN_SUPERSEDE: (supEmail+discNote).trim(), INFO_STOK: stkEmail.trim()});
 
     return { wa, emailSubject, emailBody };
-  },[quoFormat, quoAisCalc, quoManualCalc, quoAttn, quoCustomerName, quoMerk, quoModel, quoSN, quoDocNo, quoDocDate, signerName, quoPpnPct, quoPpnExclude, draftTpl, quoShowList, quoHideDisc, quoDiscPct, quoManualDiscPct, quoLang, quoHideStock]);
+  },[quoFormat, quoAisCalc, quoManualCalc, quoAttn, quoCustomerName, quoMerk, quoModel, quoSN, quoDocNo, quoDocDate, signerName, quoPpnPct, quoPpnExclude, draftTpl, quoShowList, quoHideDisc, quoDiscPct, quoManualDiscPct, quoDraftLang, quoHideStock]);
 
   // ===== Rincian harga list vs net (pelengkap penawaran, untuk approval manajemen customer) =====
   const listVsNetText = useMemo(()=>{
@@ -4563,7 +4564,7 @@ function MainApp({onDisconnect, binId}){
       : [{rows: quoManualCalc.spareParts.rows, g: Number(quoManualDiscPct)||0},
          {rows: quoManualCalc.consumable.rows, g: 0},
          {rows: quoManualCalc.service.rows, g: 0}];
-    const en = quoLang!=="id";
+    const en = quoDraftLang!=="id";
     const items = [];
     parts.forEach(sec=>{
       const anyRow = sec.rows.some(r=>r.dPct>0);
@@ -4607,7 +4608,7 @@ function MainApp({onDisconnect, binId}){
     out.push("");
     out.push(en ? "The official quotation remains the document already sent; this breakdown is for reference." : "Penawaran yang resmi tetap dokumen yang sudah dikirim, rincian ini sebagai pelengkap.");
     return out.join("\n");
-  },[quoFormat, quoAisCalc, quoManualCalc, quoDiscPct, quoManualDiscPct, quoPpnPct, quoPpnExclude, quoDocNo, quoLang]);
+  },[quoFormat, quoAisCalc, quoManualCalc, quoDiscPct, quoManualDiscPct, quoPpnPct, quoPpnExclude, quoDocNo, quoDraftLang]);
 
   // ===== Draft email ke Mas Alif: revisi diskon / unit price di AIS =====
   const [alifModeSel,setAlifModeSel] = useState("auto"); // auto | disc | price
@@ -5890,8 +5891,8 @@ function MainApp({onDisconnect, binId}){
             <button type="button" className="icon-btn" style={{fontWeight:700}} onClick={()=>setQuoHideBank(v=>!v)}>No. rekening: {quoHideBank ? "Tertutup" : "Terbuka"}</button>
             <button type="button" className="icon-btn" style={{fontWeight:700}} onClick={()=>setQuoShowList(v=>!v)}>Harga sebelum diskon: {quoShowList ? "Terbuka" : "Tertutup"}</button>
             <span style={{fontSize:12,fontWeight:700,marginLeft:6}}>Bahasa penawaran dan draft:</span>
-            <button type="button" className="icon-btn" style={quoLang==="id" ? {fontWeight:700,background:"var(--ink)",color:"#fff"} : {fontWeight:700}} onClick={()=>setQuoLang("id")}>Indonesia</button>
-            <button type="button" className="icon-btn" style={quoLang==="en" ? {fontWeight:700,background:"var(--ink)",color:"#fff"} : {fontWeight:700}} onClick={()=>setQuoLang("en")}>English</button>
+            <button type="button" className="icon-btn" style={quoLang==="id" ? {fontWeight:700,background:"var(--ink)",color:"#fff"} : {fontWeight:700}} onClick={()=>{ setQuoLang("id"); setQuoDraftLang("id"); }}>Indonesia</button>
+            <button type="button" className="icon-btn" style={quoLang==="en" ? {fontWeight:700,background:"var(--ink)",color:"#fff"} : {fontWeight:700}} onClick={()=>{ setQuoLang("en"); setQuoDraftLang("en"); }}>English</button>
             <label style={{fontSize:12,display:"flex",gap:5,alignItems:"center",cursor:"pointer"}}><input type="checkbox" checked={quoAutoTrack} onChange={e=>setQuoAutoTrack(e.target.checked)} />Part indent / stock cabang otomatis masuk Tracking Part saat disimpan</label>
             <span className="price-hint" style={{margin:0}}>{"Diskon: "+(quoHideDisc ? "tertutup (Unit Price di preview/PDF = harga net, baris DISC tidak tampil)" : "terbuka (diskon per part dan baris DISC tampil)")+". Stock: "+(quoHideStock ? "tertutup" : "terbuka (lokasi stock tampil)")+". OEM: "+(quoHideOem ? "tertutup" : "terbuka (tulisan Part OEM tampil)")+". Info diskon, stock, dan OEM tetap terlihat di form ini. No. rekening: "+(quoHideBank ? "tertutup" : (quoBankShown ? "terbuka (tampil di bawah tabel)" : "terbuka"))+"."}</span>
             {quoShowList && <span className="price-hint" style={{margin:0,fontWeight:700}}>Harga sebelum diskon terbuka: tabel preview/PDF menampilkan kolom Harga List, Disc, dan Harga Net per part (mengalahkan tombol Diskon per part di atas). Part yang diskonnya disembunyikan per baris dikosongkan kolom list dan disc-nya.</span>}
@@ -6410,6 +6411,12 @@ function MainApp({onDisconnect, binId}){
           <div className="no-print" style={{marginBottom:20}}>
             <Panel id="draftpesan" title="Draft Pesan (Siap Copy-Paste)" hint="WA dan email penawaran (klik untuk buka/tutup)">
             {copyFeedback && <div style={{color:"var(--green)",fontWeight:700,fontSize:12,marginBottom:8}}>{copyFeedback}</div>}
+            <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:12}}>
+              <span style={{fontSize:12,fontWeight:700}}>Bahasa draft:</span>
+              <button type="button" className="icon-btn" style={quoDraftLang==="id" ? {fontWeight:700,background:"var(--ink)",color:"#fff"} : {fontWeight:700}} onClick={()=>setQuoDraftLang("id")}>Indonesia</button>
+              <button type="button" className="icon-btn" style={quoDraftLang==="en" ? {fontWeight:700,background:"var(--ink)",color:"#fff"} : {fontWeight:700}} onClick={()=>setQuoDraftLang("en")}>English</button>
+              <span className="price-hint" style={{margin:0}}>Berlaku untuk draft WA, email, dan rincian list vs net. Bahasa dokumen penawaran diatur di tombol atas.</span>
+            </div>
 
             <div style={{marginBottom:16}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
