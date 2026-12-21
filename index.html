@@ -1075,6 +1075,8 @@ function ptExtractFromQuotation(q){
     const desc = parts.slice(1).join(",").trim();
     const agc = String(r.agc!=null ? r.agc : (q.format==="ais" ? "" : "24")).replace(/\D/g,"");
     getStocks(r).forEach(e=>{
+      // "P. Jayakarta" diketik lewat pilihan Lainnya = stock Jakarta, jadi tetap dilacak.
+      if(e && e.loc==="LAIN" && /jayakarta/i.test(String(e.detail||""))) e = {...e, loc:"Jakarta"};
       if(!e || !e.loc || e.loc==="LAIN" || /cilegon/i.test(e.loc)) return;
       const qty = String(e.qty||"").replace(/\D/g,"") || String(r.qty||"").replace(/\D/g,"");
       const days = String(e.days||"").replace(/\D/g,"");
