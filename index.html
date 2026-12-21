@@ -2276,6 +2276,7 @@ function MainApp({onDisconnect, binId}){
   useEffect(()=>{ if(mainView!=="insentif") setIncUnlocked(false); },[mainView]); // otomatis terkunci lagi kalau pindah tab
   const [quoDetailId,setQuoDetailId] = useState(null); // id penawaran yang detailnya dibuka di kotak Follow Up
   const [quoSearch,setQuoSearch] = useState("");
+  const [cariPq,setCariPq] = useState("");
   const [quoStatusFilter,setQuoStatusFilter] = useState("all"); // all | open | fu | deal | lost | arsip
   const [fuDraftId,setFuDraftId] = useState(null);
   const [bulkCutoff,setBulkCutoff] = useState(()=> localISO(new Date(Date.now()-30*86400000)));
@@ -3837,7 +3838,7 @@ function MainApp({onDisconnect, binId}){
     let trackNote = "";
     if(quoAutoTrack){
       const cands = ptExtractFromQuotation(obj);
-      if(cands.length){
+      if(cands.length || prevQ){
         if(!partReady){ trackNote = " Tracking Part belum selesai dimuat, jadi part indent / stock cabang belum otomatis masuk. Simpan ulang sebentar lagi."; }
         else {
           const bn = ptBaseNo(obj.docNo);
@@ -3848,17 +3849,34 @@ function MainApp({onDisconnect, binId}){
           const renum = {};
           partItems.forEach(y=>{ if(sameQ(y) && !ptIsDone(y) && String(y.quoNo||"").trim()!==String(obj.docNo).trim()) renum[y.id]=1; });
           const nRenum = Object.keys(renum).length;
-          if(fresh.length || nRenum){
+          // Revisi: qty part yang sudah dilacak ikut disamakan, part yang dibuang dari penawaran ditawarkan untuk dihapus.
+          const upd = {};
+          cands.forEach(x=>{
+            const m = partItems.filter(y=>sameQ(y) && !ptIsDone(y) && y.type===x.type && y.partNo===x.partNo && y.branch===x.branch && (x.type!=="konsumabel" || String(y.desc||"").toUpperCase()===String(x.desc||"").toUpperCase()));
+            if(m.length===1 && String(m[0].qty)!==String(x.qty)) upd[m[0].id] = x.qty;
+          });
+          const pnSet = q=> new Set([...((q.format==="ais" ? q.aisRows : q.spareParts)||[]), ...(q.format==="ais" ? [] : (q.consumable||[]))].map(r=>String((r&&r.desc)||"").split(",")[0].trim().toUpperCase()).filter(Boolean));
+          const oldPn = prevQ ? pnSet(prevQ) : new Set(), newPn = pnSet(obj);
+          let gone = partItems.filter(y=>sameQ(y) && !ptIsDone(y) && y.partNo && oldPn.has(y.partNo) && !newPn.has(y.partNo));
+          if(gone.length && !window.confirm("Part ini sudah tidak ada di penawaran:\n"+gone.map(y=>y.partNo+" "+(y.desc||"")).join("\n")+"\n\nHapus juga dari Tracking Part?")) gone = [];
+          const goneId = new Set(gone.map(y=>y.id)), nUpd = Object.keys(upd).length;
+          if(fresh.length || nRenum || nUpd || gone.length){
             const made = fresh.map((x,i)=>({
               id:"pt"+Date.now()+i+Math.floor(Math.random()*1000), type:x.type, agc:x.agc||"", isNo:"", customer:obj.customerName||"",
               partNo:x.partNo, desc:x.desc, qty:x.qty, branch:x.branch, origin:x.origin, ref:obj.prNo||"", quoNo:obj.docNo,
               dealStatus: obj.status==="deal" ? "deal" : "quo", leadDays:x.leadDays, orderDate:todayISO, eta:"", stage:0,
               history:[{date:todayISO, stage:0, note:"Otomatis dari penawaran "+obj.docNo}], createdAt:new Date().toISOString()
             }));
-            const kept = partItems.map(y=> renum[y.id] ? {...y, quoNo:obj.docNo, history:[...(y.history||[]), {date:todayISO, stage:y.stage, note:"Penawaran direvisi menjadi "+obj.docNo}]} : y);
+            const kept = partItems.filter(y=>!goneId.has(y.id)).map(y=>{
+              let z = y;
+              if(renum[y.id]) z = {...z, quoNo:obj.docNo, history:[...(z.history||[]), {date:todayISO, stage:z.stage, note:"Penawaran direvisi menjadi "+obj.docNo}]};
+              if(upd[y.id]!==undefined) z = {...z, qty:upd[y.id], history:[...(z.history||[]), {date:todayISO, stage:z.stage, note:"Qty direvisi "+y.qty+" menjadi "+upd[y.id]}]};
+              return z;
+            });
             persistParts([...made, ...kept]);
+            if(nUpd || gone.length) trackNote = " Tracking Part: "+nUpd+" qty diperbarui, "+gone.length+" part dihapus.";
             const ind = made.filter(x=>x.type==="indent").length, kon = made.filter(x=>x.type==="konsumabel").length;
-            trackNote = (made.length ? " "+made.length+" part ("+ind+" indent, "+(made.length-ind-kon)+" stock cabang"+(kon ? ", "+kon+" konsumabel" : "")+") otomatis masuk Tracking Part." : "") + (nRenum ? " "+nRenum+" part yang sudah ada diperbarui ke nomor "+obj.docNo+"." : "");
+            trackNote += (made.length ? " "+made.length+" part ("+ind+" indent, "+(made.length-ind-kon)+" stock cabang"+(kon ? ", "+kon+" konsumabel" : "")+") otomatis masuk Tracking Part." : "") + (nRenum ? " "+nRenum+" part yang sudah ada diperbarui ke nomor "+obj.docNo+"." : "");
           }
         }
       }
@@ -3978,6 +3996,16 @@ function MainApp({onDisconnect, binId}){
     loadQuotationForEdit(q, true);
   };
   const nz0 = (x)=> String(x==null ? "" : x).trim();
+  // Dari kotak "Cari Penawaran": pindah ke Buat Penawaran, lalu tampilkan preview atau buka untuk edit.
+  const bukaDariCari = (q, preview)=>{
+    setMainView("quotation");
+    if(quoEditingId===q.id){
+      setTimeout(()=>{ const el=preview && document.getElementById("quoPreviewTop"); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); else window.scrollTo({top:0}); }, 150);
+      return;
+    }
+    if(quoFormIsDirty()){ setQuoEditWarn({editing: nz0(quoDocNo) || "(belum ada No. Dokumen)", isNew: !quoEditingId}); return; }
+    loadQuotationForEdit(q, preview);
+  };
   const newQuotation = ()=>{
     setQuoEditingId(null);
     setQuoDocNo(""); setQuoCustomerId(""); setQuoCustomerName(""); setQuoAddress(""); setQuoPhone("");
@@ -5160,6 +5188,35 @@ function MainApp({onDisconnect, binId}){
 
       {mainView==="input" && (
       <React.Fragment>
+      <h2 className="section" style={{marginTop:0}}>🔍 Cari Penawaran — Q1 s/d Q4 {year}</h2>
+      <div className="entries">
+        <div style={{marginBottom:10}}>
+          <input type="text" value={cariPq} onChange={e=>setCariPq(e.target.value)} placeholder="ketik No. PQ atau nama customer..." />
+        </div>
+        {(()=>{
+          const kata = cariPq.trim().toLowerCase();
+          const hasil = quarters.flatMap(x=>(quotationsByKey[year+"_"+x.id]||[]).map(p=>({p, kw:x.id})))
+            .filter(({p})=> !kata || [p.docNo,p.trackerNo,p.customerName].some(v=>String(v||"").toLowerCase().includes(kata)))
+            .sort((a,b)=>String(b.p.docDate||"").localeCompare(String(a.p.docDate||"")));
+          if(!hasil.length) return <div className="empty">{kata ? "Tidak ada penawaran yang cocok." : "Belum ada penawaran tersimpan di tahun ini."}</div>;
+          return (
+            <div style={{maxHeight:380,overflowY:"auto"}}>
+              {hasil.map(({p,kw})=>(
+                <div className="entry" key={kw+p.id} style={{flexWrap:"wrap"}}>
+                  <span className="tag call">{kw}</span>
+                  <span className="name" style={{minWidth:180,cursor:"pointer"}} title="Klik untuk lihat preview" onClick={()=>bukaDariCari(p,true)}>
+                    {p.docNo||"(tanpa No. Dokumen)"}
+                    <span className="meta"> — {UC(p.customerName)||"-"} — {formatRupiah(p.totalAll)} — {quoStatus(p).toUpperCase()}</span>
+                  </span>
+                  <span className="date">{p.docDate ? new Date(p.docDate+"T00:00:00").toLocaleDateString('id-ID',{day:'2-digit',month:'short'}) : ""}</span>
+                  <span className="icon-btn" style={{fontSize:11,padding:"3px 8px"}} onClick={()=>bukaDariCari(p,false)}>Edit</span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </div>
+
       <div className="year-row">
         <span>Tahun</span>
         <div className="year-btn" onClick={()=>setYear(y=>y-1)}>&#8249;</div>
@@ -5327,154 +5384,8 @@ function MainApp({onDisconnect, binId}){
         ))}
       </div>
 
-      <h2 className="section">Data Penjualan (PO / Quotation) — {quarter.label}</h2>
-      <div className="upload-row">
-        <label className="upload-btn" htmlFor="pdfUploadInput">
-          {pdfBusy ? "Membaca PDF..." : "\u2191 Upload PDF PO / Quotation"}
-        </label>
-        <input ref={pdfInputRef} id="pdfUploadInput" type="file" accept=".pdf,application/pdf" style={{display:"none"}}
-          onChange={e=>{ const f = e.target.files && e.target.files[0]; if(f) extractPdfData(f); }} disabled={pdfBusy} />
-        {pdfBusy && <span className="upload-status">Memproses...</span>}
-      </div>
-      {pdfNote && <div className="extract-note">{pdfNote}</div>}
-      <div className="logform">
-        <div>
-          <label>📅 Tanggal</label>
-          <input ref={saleDateRef} type="date" value={saleDate} onChange={e=>setSaleDate(e.target.value)}
-            onKeyDown={e=>{ if(e.key==="Enter"){ e.preventDefault(); saleCustomerRef.current && saleCustomerRef.current.focus(); } }} />
-        </div>
-        <div>
-          <label>👤 Customer</label>
-          <input ref={saleCustomerRef} type="text" list="salesCustomerList" value={saleCustomer} onChange={e=>setSaleCustomer(UC(e.target.value))} placeholder="Nama customer"
-            onKeyDown={e=>{ if(e.key==="Enter"){ e.preventDefault(); saleDocNoRef.current && saleDocNoRef.current.focus(); } }} />
-          <datalist id="salesCustomerList">
-            {activeCustomers.map(c=><option key={c.id} value={c.name} />)}
-          </datalist>
-        </div>
-        <div>
-          <label>📄 No. Dokumen (PO/PQ)</label>
-          <input ref={saleDocNoRef} type="text" value={saleDocNo} onChange={e=>setSaleDocNo(e.target.value)} placeholder="mis. PQ06648 / PO260101109"
-            onKeyDown={e=>{ if(e.key==="Enter"){ e.preventDefault(); const tRef = saleType==="Quotation" ? saleQuotationTypeRef : salePOTypeRef; tRef.current && tRef.current.focus(); } }} />
-          {saleDocNoClash && <div className="dupe-warn">⚠ Sudah dipakai: {(saleDocNoClash.customer||"-")+" \u2022 "+(saleDocNoClash.date||"-")}</div>}
-        </div>
-        <div>
-          <label>🏷️ Jenis</label>
-          <div className="type-toggle">
-            <div ref={salePOTypeRef} tabIndex={0} className={"type-btn"+(saleType==="PO"?" active-visit":"")} onClick={()=>setSaleType("PO")}
-              onKeyDown={e=>{ if(e.key==="Enter"){ e.preventDefault(); setSaleType("PO"); saleNominalRef.current && saleNominalRef.current.focus(); } }}>PO</div>
-            <div ref={saleQuotationTypeRef} tabIndex={0} className={"type-btn"+(saleType==="Quotation"?" active-call":"")} onClick={()=>setSaleType("Quotation")}
-              onKeyDown={e=>{ if(e.key==="Enter"){ e.preventDefault(); setSaleType("Quotation"); saleNominalRef.current && saleNominalRef.current.focus(); } }}>Quotation</div>
-          </div>
-        </div>
-        <div>
-          <label>💰 Nominal (Rp)</label>
-          <input ref={saleNominalRef} type="text" inputMode="numeric" value={formatNominalDisplay(saleNominal)} onChange={e=>setSaleNominal(e.target.value.replace(/\D/g,""))} placeholder="mis. 17.196.186"
-            onKeyDown={e=>{ if(e.key==="Enter"){ e.preventDefault(); saleNoteRef.current && saleNoteRef.current.focus(); } }} />
-        </div>
-        <div className="full">
-          <label>📝 Catatan (opsional)</label>
-          <input ref={saleNoteRef} type="text" value={saleNote} onChange={e=>setSaleNote(e.target.value)} placeholder="mis. cooling system parts"
-            onKeyDown={e=>{ if(e.key==="Enter"){ e.preventDefault(); saveSaleBtnRef.current && saveSaleBtnRef.current.focus(); } }} />
-        </div>
-      </div>
-
-      <div className="parts-section">
-        <div className="parts-header">
-          <label>🔩 Rincian Part yang Terjual (opsional, buat laporan part & customer)</label>
-          <button type="button" className="icon-btn" onClick={addSalePartRow}>+ Tambah Part</button>
-        </div>
-        {saleParts.map((p,idx)=>(
-          <div className="part-row" key={idx}>
-            <input type="text" placeholder="No. Part (mis. 94211300)" value={p.partNo} onChange={e=>updateSalePartRow(idx,"partNo",e.target.value)} />
-            <input type="text" placeholder="Nama part (opsional)" value={p.desc} onChange={e=>updateSalePartRow(idx,"desc",e.target.value)} />
-            <input type="number" min="0" placeholder="Qty" value={p.qty} onChange={e=>updateSalePartRow(idx,"qty",e.target.value)} />
-            <input type="text" inputMode="numeric" placeholder="Harga satuan sebelum diskon" value={formatNominalDisplay(p.unitPrice)} onChange={e=>updateSalePartRow(idx,"unitPrice",e.target.value.replace(/\D/g,""))} />
-            <span className="del" onClick={()=>removeSalePartRow(idx)}>&times;</span>
-          </div>
-        ))}
-      </div>
-      {saleParts.length>0 && (
-        <div style={{fontFamily:"var(--sans)",fontSize:11.5,color:"var(--muted)",fontWeight:600,marginTop:-8,marginBottom:14}}>
-          Subtotal rincian part (qty &times; harga satuan, sebelum diskon &amp; PPN): {formatRupiah(saleParts.reduce((s,p)=>s+((Number(p.qty)||0)*(Number(p.unitPrice)||0)),0))}
-        </div>
-      )}
-      <button ref={saveSaleBtnRef} className="add-btn" onClick={addSaleEntry}>💰 Simpan Penjualan</button>
-
       <div className="sales-target-row" style={{marginTop:16}}>
-        <span>Total penjualan {quarter.label}: <strong style={{color:"var(--ink)"}}>{formatRupiah(salesTotalQ)}</strong></span>
-      </div>
-
-      <div className="entries">
-        <div className="search-box" style={{display:"flex", gap:8, alignItems:"flex-end"}}>
-          <div style={{flex:1}}>
-            <label>🔍 Cari Penjualan (Customer / No. Dokumen / Catatan)</label>
-            <input type="text" value={salesSearch} onChange={e=>setSalesSearch(e.target.value)} placeholder="ketik untuk mencari..." />
-          </div>
-          {!salesSearchClean && sortedSalesFiltered.length>3 && (
-            <button className="icon-btn" style={{padding:"9px 14px",marginBottom:1}} onClick={()=>setSalesExpanded(v=>!v)}>
-              {salesExpanded ? "Ringkas (3 terakhir)" : "+ Lihat 31 Transaksi Terakhir"}
-            </button>
-          )}
-        </div>
-        <div style={{maxHeight: (salesExpanded||salesSearchClean) ? 460 : "none", overflowY: (salesExpanded||salesSearchClean) ? "auto" : "visible"}}>
-          {sortedSalesDisplay.length===0 ? (
-            <div className="empty">{salesSearchClean ? "Tidak ada data yang cocok." : "Belum ada data penjualan di kuartal ini."}</div>
-          ) : sortedSalesDisplay.map(s=>(
-            editSaleId===s.id ? (
-              <div className="edit-row-odo" key={s.id}>
-                <div><label>📅 Tanggal</label><input type="date" value={editSaleDate} onChange={e=>setEditSaleDate(e.target.value)} /></div>
-                <div><label>👤 Customer</label><input type="text" value={editSaleCustomer} onChange={e=>setEditSaleCustomer(UC(e.target.value))} /></div>
-                <div><label>📄 No. Dokumen</label><input type="text" value={editSaleDocNo} onChange={e=>setEditSaleDocNo(e.target.value)} /></div>
-                <div>
-                  <label>🏷️ Jenis</label>
-                  <select value={editSaleType} onChange={e=>setEditSaleType(e.target.value)}>
-                    <option value="PO">PO</option>
-                    <option value="Quotation">Quotation</option>
-                  </select>
-                </div>
-                <div><label>💰 Nominal (Rp)</label><input type="text" inputMode="numeric" value={formatNominalDisplay(editSaleNominal)} onChange={e=>setEditSaleNominal(e.target.value.replace(/\D/g,""))} /></div>
-                <div><label>📝 Catatan</label><input type="text" value={editSaleNote} onChange={e=>setEditSaleNote(e.target.value)} /></div>
-                <div className="full">
-                  <div className="parts-section" style={{marginBottom:8}}>
-                    <div className="parts-header">
-                      <label>🔩 Rincian Part</label>
-                      <button type="button" className="icon-btn" onClick={addEditSalePartRow}>+ Tambah Part</button>
-                    </div>
-                    {editSaleParts.map((p,idx)=>(
-                      <div className="part-row" key={idx}>
-                        <input type="text" placeholder="No. Part" value={p.partNo} onChange={e=>updateEditSalePartRow(idx,"partNo",e.target.value)} />
-                        <input type="text" placeholder="Nama part" value={p.desc} onChange={e=>updateEditSalePartRow(idx,"desc",e.target.value)} />
-                        <input type="number" min="0" placeholder="Qty" value={p.qty} onChange={e=>updateEditSalePartRow(idx,"qty",e.target.value)} />
-                        <input type="text" inputMode="numeric" placeholder="Harga satuan" value={formatNominalDisplay(p.unitPrice)} onChange={e=>updateEditSalePartRow(idx,"unitPrice",e.target.value.replace(/\D/g,""))} />
-                        <span className="del" onClick={()=>removeEditSalePartRow(idx)}>&times;</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="actions">
-                  <button className="icon-btn" onClick={()=>saveEditSale(s.id)}>Simpan</button>
-                  <button className="icon-btn" onClick={cancelEditSale}>Batal</button>
-                </div>
-              </div>
-            ) : (
-              <div className="entry" key={s.id}>
-                <span className={"tag "+(s.docType==="PO"?"visit":"call")}>{s.docType||"PO"}</span>
-                <span className="name">
-                  {UC(s.customer)}
-                  {s.docNo && <span className="meta"> — {s.docNo}</span>}
-                  <span className="meta"> — {formatRupiah(s.nominal)}</span>
-                  {s.note?" — "+s.note:""}
-                  {s.parts && s.parts.length>0 && (
-                    <span className="meta"> — {s.parts.map(p=>p.partNo+" x"+p.qty+(p.unitPrice?" @"+formatRupiah(p.unitPrice):"")).join(", ")}</span>
-                  )}
-                </span>
-                <span className="date">{new Date(s.date).toLocaleDateString('id-ID',{day:'2-digit',month:'short'})}</span>
-                <span className="icon-btn" style={{fontSize:11,padding:"3px 8px"}} onClick={()=>startEditSale(s)}>Edit</span>
-                <span className="del" onClick={()=>removeSaleEntry(s.id)}>&times;</span>
-              </div>
-            )
-          ))}
-        </div>
+        <span>Total penjualan (Deal) {quarter.label}: <strong style={{color:"var(--ink)"}}>{formatRupiah(salesTotalQ)}</strong></span>
       </div>
 
       <div className="tabs">
@@ -6906,8 +6817,6 @@ function MainApp({onDisconnect, binId}){
           </div>
 
           <div className="faq-item">
-            <h3>Bagaimana cara isi Rincian Part di Data Penjualan?</h3>
-            <p>Saat input/edit Data Penjualan, ada bagian "Rincian Part yang Terjual" — klik "+ Tambah Part" untuk menambah baris, isi No. Part, Nama Part (opsional), Qty, dan Harga Satuan (harga per pcs sebelum diskon, sama seperti kolom "UNIT PRICE" di quotation). Bisa lebih dari satu part per transaksi. Ini dipakai untuk laporan "Part Paling Banyak Terjual" dan tidak wajib diisi kalau tidak diperlukan. Kalau upload PDF quotation, rincian part ini akan coba dibaca otomatis dari tabel di PDF-nya.</p>
           </div>
 
           <div className="faq-item">
