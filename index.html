@@ -2251,6 +2251,7 @@ function MainApp({onDisconnect, binId}){
   const stockTextQ = r=> isId ? stockText(r) : stockTextEn(r);
   const [quoShowList,setQuoShowList] = useState(false);  // true = tabel preview/PDF menampilkan kolom Harga List, Disc, Harga Net per part (default tertutup)
   const [quoBankText,setQuoBankText] = useState("");     // teks rekening khusus penawaran ini; kosong = pakai default dari Pengaturan penawaran
+  const [quoNoteText,setQuoNoteText] = useState("");     // NOTE khusus penawaran ini; kosong = pakai note standar
   const [quoPpnExclude,setQuoPpnExclude] = useState(false); // true = customer minta PPN tidak ditampilkan, ditulis "Exclude PPN"
   // AIS format: satu tabel line item
   const [quoAisRows,setQuoAisRows] = useState([{agc:"24", partNo:"", desc:"", qty:"", unitPrice:""}]);
@@ -3796,7 +3797,7 @@ function MainApp({onDisconnect, binId}){
     format: quoFormat, branch: quoBranch, docNo: quoDocNo.trim(), docDate: quoDocDate,
     customerName: UC(quoCustomerName.trim()), address: quoAddress.trim(), phone: quoPhone.trim(),
     attn: quoAttn.trim(), model: quoModel.trim(), sn: quoSN.trim(), merk: quoMerk.trim(),
-    custPoNo: quoCustPoNo.trim(), prNo: quoPrNo.trim(), aisRev: quoAisRev || undefined, discPct: quoDiscPct, baseDiscPct: quoBaseDisc, manualDiscPct: quoManualDiscPct, ppnPct: quoPpnPct, ppnExclude: quoPpnExclude, hideDisc: quoHideDisc, hideStock: quoHideStock, hideOem: quoHideOem, hideBank: quoHideBank, showList: quoShowList, lang: quoLang, draftLang: quoDraftLang, bankText: quoBankText.trim(),
+    custPoNo: quoCustPoNo.trim(), prNo: quoPrNo.trim(), aisRev: quoAisRev || undefined, discPct: quoDiscPct, baseDiscPct: quoBaseDisc, manualDiscPct: quoManualDiscPct, ppnPct: quoPpnPct, ppnExclude: quoPpnExclude, hideDisc: quoHideDisc, hideStock: quoHideStock, hideOem: quoHideOem, hideBank: quoHideBank, showList: quoShowList, lang: quoLang, draftLang: quoDraftLang, bankText: quoBankText.trim(), noteText: quoNoteText.trim(),
     aisRows: quoAisRows, spareParts: quoSpareParts, consumable: quoConsumable, service: quoService,
     scopeOn: quoScopeOn, scopeAuto: quoScopeAuto, scopeText: quoScopeAuto?quoScopeAutoText:quoScopeText, scopeTitle: quoScopeTitle, termsAuto: quoTermsAuto, termsText: quoTermsAuto?quoTermsAutoText:quoTermsText,
     signerId: signers.activeId || null,
@@ -3895,7 +3896,7 @@ function MainApp({onDisconnect, binId}){
     setQuoFormat(q.format); setQuoBranch(q.branch||"02-CILEGON"); setQuoDocNo(q.docNo||""); setQuoDocDate(q.docDate||localISO());
     setQuoCustomerName(UC(q.customerName||"")); setQuoAddress(q.address||""); setQuoPhone(q.phone||"");
     setQuoAttn(q.attn||""); setQuoModel(q.model||""); setQuoSN(q.sn||""); setQuoMerk(q.merk||"");
-    setQuoCustPoNo(q.custPoNo||"BY VISIT"); setQuoPrNo(q.prNo||""); setQuoAisRev(q.aisRev||null); setQuoDiscPct(q.discPct||"0"); setQuoBaseDisc(q.baseDiscPct||""); setQuoManualDiscPct(q.manualDiscPct||"0"); setQuoPpnPct(q.ppnPct!=null?q.ppnPct:"11"); setQuoPpnExclude(!!q.ppnExclude); setQuoHideDisc((q.hideDisc!==undefined ? q.hideDisc : q.hideInternal)!==false); setQuoHideStock((q.hideStock!==undefined ? q.hideStock : q.hideInternal)!==false); setQuoHideOem(q.hideOem!==false); setQuoHideBank(q.hideBank!==false); setQuoShowList(!!q.showList); setQuoLang(q.lang==="id" ? "id" : "en"); setQuoDraftLang(q.draftLang==="id" ? "id" : (q.draftLang==="en" ? "en" : (q.lang==="id" ? "id" : "en"))); setQuoBankText(q.bankText||"");
+    setQuoNoteText(q.noteText||""); setQuoCustPoNo(q.custPoNo||"BY VISIT"); setQuoPrNo(q.prNo||""); setQuoAisRev(q.aisRev||null); setQuoDiscPct(q.discPct||"0"); setQuoBaseDisc(q.baseDiscPct||""); setQuoManualDiscPct(q.manualDiscPct||"0"); setQuoPpnPct(q.ppnPct!=null?q.ppnPct:"11"); setQuoPpnExclude(!!q.ppnExclude); setQuoHideDisc((q.hideDisc!==undefined ? q.hideDisc : q.hideInternal)!==false); setQuoHideStock((q.hideStock!==undefined ? q.hideStock : q.hideInternal)!==false); setQuoHideOem(q.hideOem!==false); setQuoHideBank(q.hideBank!==false); setQuoShowList(!!q.showList); setQuoLang(q.lang==="id" ? "id" : "en"); setQuoDraftLang(q.draftLang==="id" ? "id" : (q.draftLang==="en" ? "en" : (q.lang==="id" ? "id" : "en"))); setQuoBankText(q.bankText||"");
     setQuoScopeOn(!!q.scopeOn); setQuoScopeAuto(q.scopeAuto!==false); setQuoScopeText(q.scopeText||""); setQuoScopeTitle(q.scopeTitle||"SCOPE PEKERJAAN / SERVICE"); setQuoTermsAuto(q.termsAuto!==false); setQuoTermsText(q.termsText||"");
     setQuoAisRows(q.aisRows && q.aisRows.length ? q.aisRows : [{agc:"24", desc:"", qty:"", unitPrice:""}]);
     setQuoSpareParts(q.spareParts && q.spareParts.length ? q.spareParts : [{desc:"", qty:"", unitPrice:"", remark:""}]);
@@ -3980,7 +3981,7 @@ function MainApp({onDisconnect, binId}){
         [nz(saved.attn), nz(quoAttn)], [nz(saved.model), nz(quoModel)], [nz(saved.sn), nz(quoSN)], [nz(saved.merk), nz(quoMerk)],
         [nz(saved.custPoNo||"BY VISIT"), nz(quoCustPoNo)], [nz(saved.prNo), nz(quoPrNo)],
         [nz(saved.discPct||"0"), nz(quoDiscPct)], [nz(saved.manualDiscPct||"0"), nz(quoManualDiscPct)],
-        [nz(saved.ppnPct!=null ? saved.ppnPct : "11"), nz(quoPpnPct)], [!!saved.ppnExclude, !!quoPpnExclude],
+        [nz(saved.ppnPct!=null ? saved.ppnPct : "11"), nz(quoPpnPct)], [!!saved.ppnExclude, !!quoPpnExclude], [nz(saved.noteText), nz(quoNoteText)],
         [sig(saved.aisRows), sig(quoAisRows)], [sig(saved.spareParts), sig(quoSpareParts)],
         [sig(saved.consumable), sig(quoConsumable)], [sig(saved.service), sig(quoService)]
       ];
@@ -4012,7 +4013,7 @@ function MainApp({onDisconnect, binId}){
     setQuoEditingId(null);
     setQuoDocNo(""); setQuoCustomerId(""); setQuoCustomerName(""); setQuoAddress(""); setQuoPhone("");
     setQuoAttn(""); setQuoMerk(""); setQuoModel(""); setQuoSN(""); setQuoCustPoNo("BY VISIT"); setQuoPrNo("");
-    setQuoAisRev(null); setQuoDiscPct("0"); setQuoBaseDisc(""); setQuoManualDiscPct("0"); setQuoPpnPct(ppnDefault); setQuoPpnExclude(false); setQuoHideDisc(true); setQuoHideStock(true); setQuoHideOem(true); setQuoHideBank(true); setQuoShowList(false); setQuoLang("en"); setQuoDraftLang("en"); setQuoBankText("");
+    setQuoAisRev(null); setQuoDiscPct("0"); setQuoBaseDisc(""); setQuoManualDiscPct("0"); setQuoPpnPct(ppnDefault); setQuoPpnExclude(false); setQuoHideDisc(true); setQuoHideStock(true); setQuoHideOem(true); setQuoHideBank(true); setQuoShowList(false); setQuoLang("en"); setQuoDraftLang("en"); setQuoBankText(""); setQuoNoteText("");
     setQuoScopeAuto(true); setQuoScopeText(""); setQuoScopeTitle("SCOPE PEKERJAAN / SERVICE"); setQuoTermsAuto(true); setQuoTermsText("");
     setQuoAisRows([{agc:"24", desc:"", qty:"", unitPrice:""}]);
     setQuoSpareParts([{desc:"", qty:"", unitPrice:"", remark:""}]);
@@ -4534,7 +4535,7 @@ function MainApp({onDisconnect, binId}){
     const supEmail = supRows.length ? (en ? "Note: the following items have a part number change, please refer to the attached document:\n" : "Catatan: terdapat pergantian nomor part pada item berikut, mohon dicek pada dokumen terlampir:\n")+supLines+"\n\n" : "";
 
     const stkOf = r=> en ? stockTextEn(r) : stockText(r);
-    const stkDisc = en ? STOCK_DISCLAIMER_EN : STOCK_DISCLAIMER;
+    const stkDisc = quoNoteText.trim() || (en ? STOCK_DISCLAIMER_EN : STOCK_DISCLAIMER);
     const stkRows = quoHideStock ? [] : (quoFormat==="ais" ? quoAisCalc.rows : quoManualCalc.spareParts.rows).filter(r=>!r.hideStock && stockText(r));
     const stkLines = stkRows.map(r=>"- "+(r.desc||"").split(",")[0].trim()+": "+stkOf(r)).join("\n");
     const stkWa = stkRows.length ? (en ? "Item availability:\n" : "Info ketersediaan barang:\n")+stkLines+"\n("+stkDisc+")\n\n" : "";
@@ -4582,7 +4583,7 @@ function MainApp({onDisconnect, binId}){
     const emailBody = fillTpl(getTpl(tplKey("emailQuo")), {...vars, CATATAN_SUPERSEDE: (supEmail+discNote).trim(), INFO_STOK: stkEmail.trim()});
 
     return { wa, emailSubject, emailBody };
-  },[quoFormat, quoAisCalc, quoManualCalc, quoAttn, quoCustomerName, quoMerk, quoModel, quoSN, quoDocNo, quoDocDate, signerName, quoPpnPct, quoPpnExclude, draftTpl, quoShowList, quoHideDisc, quoDiscPct, quoManualDiscPct, quoDraftLang, quoHideStock]);
+  },[quoNoteText, quoFormat, quoAisCalc, quoManualCalc, quoAttn, quoCustomerName, quoMerk, quoModel, quoSN, quoDocNo, quoDocDate, signerName, quoPpnPct, quoPpnExclude, draftTpl, quoShowList, quoHideDisc, quoDiscPct, quoManualDiscPct, quoDraftLang, quoHideStock]);
 
   // ===== Rincian harga list vs net (pelengkap penawaran, untuk approval manajemen customer) =====
   const listVsNetText = useMemo(()=>{
@@ -5809,6 +5810,7 @@ function MainApp({onDisconnect, binId}){
             <label style={{fontSize:12,display:"flex",gap:5,alignItems:"center",cursor:"pointer"}}><input type="checkbox" checked={quoAutoTrack} onChange={e=>setQuoAutoTrack(e.target.checked)} />Part indent / stock cabang otomatis masuk Tracking Part saat disimpan</label>
             <span className="price-hint" style={{margin:0}}>{"Diskon: "+(quoHideDisc ? "tertutup (Unit Price di preview/PDF = harga net, baris DISC tidak tampil)" : "terbuka (diskon per part dan baris DISC tampil)")+". Stock: "+(quoHideStock ? "tertutup" : "terbuka (lokasi stock tampil)")+". OEM: "+(quoHideOem ? "tertutup" : "terbuka (tulisan Part OEM tampil)")+". Info diskon, stock, dan OEM tetap terlihat di form ini. No. rekening: "+(quoHideBank ? "tertutup" : (quoBankShown ? "terbuka (tampil di bawah tabel)" : "terbuka"))+"."}</span>
             {quoShowList && <span className="price-hint" style={{margin:0,fontWeight:700}}>Harga sebelum diskon terbuka: tabel preview/PDF menampilkan kolom Harga List, Disc, dan Harga Net per part (mengalahkan tombol Diskon per part di atas). Part yang diskonnya disembunyikan per baris dikosongkan kolom list dan disc-nya.</span>}
+            <textarea rows={3} value={quoNoteText} onChange={e=>setQuoNoteText(e.target.value)} aria-label="NOTE penawaran" placeholder={"NOTE khusus penawaran ini (kosongkan = pakai note standar).\nContoh: All prices are valid and stock is committed until 28 February 2027."} style={{flex:"1 1 100%",fontSize:12,padding:8}} />
             <textarea rows={2} value={quoBankText} onChange={e=>setQuoBankText(e.target.value)} placeholder={"Rekening khusus penawaran ini (kosongkan = pakai default):\n"+((quoSettings.bank||"").trim() || DEFAULT_BANK_TEXT)} style={{flex:"1 1 100%",fontFamily:"inherit",fontSize:12}} />
           </div>
           <details className="no-print" style={{marginBottom:18}}>
@@ -6195,8 +6197,10 @@ function MainApp({onDisconnect, binId}){
                 </div>
               </div>
               <div className="quo-ais-note">
+                {quoNoteText.trim() ? <div style={{whiteSpace:"pre-wrap"}}>NOTE : {quoNoteText.trim()}</div> : <React.Fragment>
                 NOTE : {tq("PRICE IS SUBJECT TO CHANGE WITHOUT NOTICE","HARGA DAPAT BERUBAH SEWAKTU-WAKTU TANPA PEMBERITAHUAN")}
                 {quoAnyStock && !quoHideStock && <React.Fragment><br/>&nbsp;&nbsp;&nbsp;STOCK : {tq("STOCK AVAILABILITY IS SUBJECT TO CHANGE WITHOUT NOTICE","KETERSEDIAAN STOCK DAPAT BERUBAH SEWAKTU-WAKTU")}</React.Fragment>}
+                </React.Fragment>}
               </div>
               <table className="quo-ais-table">
                 <thead><tr><th>NO.</th><th>AGC</th><th>{tq("PART NUMBER / DESCRIPTION","NO. PART / DESKRIPSI")}</th><th>QTY</th>{quoShowList && <th>{tq("LIST PRICE","HARGA LIST")}</th>}{quoShowList && <th>{tq("DISC","DISC")}</th>}<th>{quoShowList ? tq("NET PRICE","HARGA NET") : tq("UNIT PRICE","HARGA SATUAN")}</th><th>{tq("EXT.PRICE","HARGA TOTAL")}</th></tr></thead>
@@ -6285,8 +6289,9 @@ function MainApp({onDisconnect, binId}){
 
               <div className="quo-manual-signblock">
                 {quoScopeOn && quoTermsLines.length>0 && <div style={{fontSize:11,margin:"6px 0 8px 14px",lineHeight:1.5}}>{quoTermsLines.map((l,i)=><div key={i}>{l}</div>)}</div>}
-                {quoSettings.validity && !(quoScopeOn && quoTermsLines.length>0) && <div className="quo-manual-note-italic">{(quoSettings.validity.trim()==="Penawaran Berlaku 2 minggu." || quoSettings.validity.trim()==="Quotation valid for 2 weeks.") ? tq("Quotation valid for 2 weeks.","Penawaran Berlaku 2 minggu.") : quoSettings.validity}</div>}
-                {quoAnyStock && !quoHideStock && <div className="quo-manual-note-italic">{tq(STOCK_DISCLAIMER_EN, STOCK_DISCLAIMER)}</div>}
+                {quoNoteText.trim() && <div className="quo-manual-note-italic" style={{whiteSpace:"pre-wrap"}}>{quoNoteText.trim()}</div>}
+                {!quoNoteText.trim() && quoSettings.validity && !(quoScopeOn && quoTermsLines.length>0) && <div className="quo-manual-note-italic">{(quoSettings.validity.trim()==="Penawaran Berlaku 2 minggu." || quoSettings.validity.trim()==="Quotation valid for 2 weeks.") ? tq("Quotation valid for 2 weeks.","Penawaran Berlaku 2 minggu.") : quoSettings.validity}</div>}
+                {!quoNoteText.trim() && quoAnyStock && !quoHideStock && <div className="quo-manual-note-italic">{tq(STOCK_DISCLAIMER_EN, STOCK_DISCLAIMER)}</div>}
                 {!quoHideBank && quoBankShown && <div className="quo-bank">{quoBankShown}</div>}
                 <div className="quo-manual-sign-row">
                   <div>PT. BERCA MANDIRI PERKASA</div>
